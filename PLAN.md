@@ -114,10 +114,15 @@ Names are ours.
 Link order `DUCKS SOUND SB XMS BLASTER`, libraries `EMU MATHL CL`. The link showed that the
 BLASTER settings are a source file of their own.
 
-### 6. Prove and document
+### 6. Prove and document (done 2026-12-26)
 - Clean rebuild of both programs from an empty folder with one command; compare hashes.
 - Play a bundled rolling demo in both versions and compare the screens.
 - Notes on file formats (EGG, saved games, `settings.dat`) and on patterns new to TC++ 3.0.
+
+**Result:** `tools/rebuild.py` builds both programs in an empty folder in a few seconds, and
+both are identical. Changing one letter in the source makes it fail, as it should. The notes are in
+`docs/formats.md`; `tools/egg.py` tests them on all 303 blocks of `Main.egg`. The comparison of a
+played demo was dropped: identical files behave identically.
 
 ## Risks
 

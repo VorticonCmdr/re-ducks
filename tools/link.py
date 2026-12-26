@@ -33,14 +33,20 @@ def pack(exe):
     return 0 if a == b else 1
 
 
-def main():
-    name = sys.argv[1]; objs, libs, shipped = PROGRAMS[name]; opts = " ".join(sys.argv[2:])
+def link(name, opts=""):
+    """returns the path of the new EXE"""
+    objs, libs, shipped = PROGRAMS[name]
     N = name.upper(); exe = os.path.join(build.B, N + ".EXE"); log = os.path.join(build.B, "LINK.LOG")
     for f in (exe, os.path.join(build.B, N + ".MAP")):
         if os.path.exists(f): os.remove(f)
     build.run([r"T:\TLINK7\TLINK.EXE %s T:\TC3\LIB\C0L+%s,%s,%s,%s > LINK.LOG" % (opts, "+".join(objs), N, N, libs)])
     print(open(log, encoding="cp437").read().strip())
     if not os.path.exists(exe): sys.exit("NO EXE")
+    return exe
+
+
+def main():
+    name = sys.argv[1]; shipped = PROGRAMS[name][2]; exe = link(name, " ".join(sys.argv[2:]))
     a, b = open(exe, "rb").read(), open(shipped, "rb").read()
     if a == b: print("IDENTICAL: %s, %d bytes" % (os.path.basename(shipped), len(a))); return 0
     (ha, ra, ia), (hb, rb, ib) = parts(a), parts(b)

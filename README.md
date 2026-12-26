@@ -13,6 +13,16 @@ The game, the compiler and everything generated from them are not in the reposit
     .venv/bin/python tools/rtlnames.py ducks    # library functions; also: pickeggs
     .venv/bin/python tools/map.py ducks         # functions, disassembly, data; also: pickeggs
 
+## Build both programs
+
+    .venv/bin/python tools/rebuild.py
+
+Compiles, links and packs everything in an empty folder and compares the results with the
+shipped files. It needs `toolchain/` (see [docs/toolchain.md](docs/toolchain.md)) and DOSBox at
+its shell prompt with the bridge on port 8386. The steps above are only needed for the working loop.
+
+The formats of the data files are in [docs/formats.md](docs/formats.md); `tools/egg.py` reads them.
+
 ## Working loop
 
     .venv/bin/python tools/build.py sb          # compile src/sb.c in DOSBox (bridge on 8386)
