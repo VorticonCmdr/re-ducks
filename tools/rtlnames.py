@@ -45,6 +45,7 @@ def scan(im):
     for l in LIBS: mods += [(n, d) for n, d in members(open(os.path.join(LIB, l), "rb").read())]
     ambiguous = []
     for name, d in mods:
+        if name == "FTOUPPER": continue         # same code as TOUPPER; the place, between TELL and UNLINK, tells
         try: o = omf.Obj(d)
         except Exception as e: print("cannot read", name, repr(e), file=sys.stderr); continue
         for si, s in enumerate(o.segs):

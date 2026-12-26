@@ -159,6 +159,7 @@ def check(mods, verbose=False, show=None):
             if bytes(o.segs[si]["data"][a:b]) == EMPTY and pr.end[x] - x != 5: stubs += 1; continue
             e = compare(pr, o, si, c, a, b, x, frame, m)
             if show == c: diff(pr, o, si, c, a, b, x)
+            if show == c: print("\n".join("   #  +%x: %s" % q for q in e[:12]))
             if e: bad += 1; print("BAD %-10s %-28s %d places, first at +%x: %s" % (m, c, len(e), *e[0]))
             else:
                 good[(p, x)] = pr.end[x] - x
