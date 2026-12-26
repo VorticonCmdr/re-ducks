@@ -14,22 +14,21 @@ Names, comments and file names are not in the binaries. Those will be ours.
 | The Sound Blaster module is **C** | `outp()` leaves a `mov al,0` when compiled as C, not as C++. The EXE has it 27 times |
 | It was built **without `-O`** | `-ml -2` gives two functions (`149ea`, `14a07`) with 0 differences; `-O` removes the `jmp $+2` that the EXE has |
 | The main segment is also unoptimised | 61 `jmp $+2`; expected flags are the same, still to be proven |
-| Main game is **one source file** | One segment of 63,872 bytes. Of 1,138 near-form calls only 4 have the `nop` that TLINK adds for forward or cross-file calls |
+| Main game is **one source file** | One segment of 63,880 bytes. Of 1,138 near-form calls only 4 have the `nop` that TLINK adds for forward or cross-file calls |
 | PickEggs is separate and small | One segment, no 286 code |
 
 ### Code to reconstruct (image offsets, Ducks unpacked)
 
-| Part | Range | Bytes | Functions with a frame (at least) |
+| Part | Range | Bytes | Functions |
 |---|---|---|---|
-| PickEggs | `42e0-57f0` | 5,392 | 25 |
-| Ducks: XMS | `159a0-15bf0` | 592 | 10 |
-| Ducks: sound front end | `14620-149e0` | 960 | 10 |
-| Ducks: Sound Blaster | `149e0-159a0` | 4,032 | 37 |
-| Ducks: main game | `4ca0-14620` | 63,872 | 202 |
-| **Total** | | **74,848** | **284** |
+| PickEggs | `42e7-57e5` | 5,374 | 24 |
+| Ducks: XMS | `159ae-15bef` | 577 | 10 |
+| Ducks: sound front end | `14628-149ea` | 962 | 10 |
+| Ducks: Sound Blaster | `149ea-159ae` | 4,036 | 38 |
+| Ducks: main game | `4ca0-14628` | 63,880 | 194 |
+| **Total** | | **74,829** | **276** |
 
-Borders are rounded to 16 bytes and the purposes are first readings. Functions without a
-frame come on top; phase 1 gives the real count. The rest is Borland's library: we link it
+Counted by control flow in phase 1; details are in [docs/map.md](docs/map.md). The rest is Borland's library: we link it
 and do not reconstruct it. For scale, Scorched was 862 functions and 244,881 bytes.
 
 ## Rules taken from Scorched
@@ -49,7 +48,7 @@ and do not reconstruct it. For scale, Scorched was 862 functions and 244,881 byt
 
 ## Phases
 
-### 0. Set up
+### 0. Set up (done 2026-12-26)
 - `git init`; ignore `game/`, `private/`, `toolchain/`.
 - `tools/unpack.py`: unpack Ducks at two load addresses and derive the relocations (711 found so far).
   Write an unpacked EXE and check that it runs. This is the reference for Ducks.
@@ -59,7 +58,7 @@ and do not reconstruct it. For scale, Scorched was 862 functions and 244,881 byt
 
 **Done when** the two known sound functions pass and a deliberately wrong one fails.
 
-### 1. Map
+### 1. Map (done 2026-12-26)
 - Function list from call targets, function pointers and prologues, with exact lengths.
 - Library map from the TC3 `.LIB` files, so calls show names such as `fopen`.
 - Annotated disassembly (`asm/`), one file per function: callers, callees, strings, globals.
@@ -108,7 +107,7 @@ for each one not yet written. Calls then have the right form from day one.
 
 | Risk | What we do |
 |---|---|
-| The main file may be too big for `TCC` in DOSBox | Test in phase 0 with 64 KB of generated functions |
+| The main file may be too big for `TCC` in DOSBox | Tested: 65 KB of generated code compiles in 4 s |
 | DIET version and options unknown, and we may not have the packer | `unp4-src/diet.exe` still has to be identified. Without it the goal is the unpacked image |
 | Unpacking loses the original EXE header of Ducks (linker stamp, relocation order) | Header fields are proven only by packing, or by analogy with PickEggs |
 | Original inline assembly has several spellings with the same bytes | Accept any that matches and mark it |
