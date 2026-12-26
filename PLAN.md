@@ -1,0 +1,115 @@
+# Plan: byte-exact source for Ducks
+
+**Goal:** C source that Turbo C++ 3.0 compiles and TLINK links into `game/PickEggs.exe`
+and the unpacked `game/Ducks.exe`, byte for byte. Last step: pack Ducks with DIET and get
+the shipped file.
+
+Names, comments and file names are not in the binaries. Those will be ours.
+
+## What we know (measured 2026-12-26)
+
+| Finding | Evidence |
+|---|---|
+| Runtime is Turbo C++ 3.0, large model | `C0L.OBJ` and `CL.LIB` match; `EXEC` in PickEggs rules out BC++ 3.0 |
+| The Sound Blaster module is **C** | `outp()` leaves a `mov al,0` when compiled as C, not as C++. The EXE has it 27 times |
+| It was built **without `-O`** | `-ml -2` gives two functions (`149ea`, `14a07`) with 0 differences; `-O` removes the `jmp $+2` that the EXE has |
+| The main segment is also unoptimised | 61 `jmp $+2`; expected flags are the same, still to be proven |
+| Main game is **one source file** | One segment of 63,872 bytes. Of 1,138 near-form calls only 4 have the `nop` that TLINK adds for forward or cross-file calls |
+| PickEggs is separate and small | One segment, no 286 code |
+
+### Code to reconstruct (image offsets, Ducks unpacked)
+
+| Part | Range | Bytes | Functions with a frame (at least) |
+|---|---|---|---|
+| PickEggs | `42e0-57f0` | 5,392 | 25 |
+| Ducks: XMS | `159a0-15bf0` | 592 | 10 |
+| Ducks: sound front end | `14620-149e0` | 960 | 10 |
+| Ducks: Sound Blaster | `149e0-159a0` | 4,032 | 37 |
+| Ducks: main game | `4ca0-14620` | 63,872 | 202 |
+| **Total** | | **74,848** | **284** |
+
+Borders are rounded to 16 bytes and the purposes are first readings. Functions without a
+frame come on top; phase 1 gives the real count. The rest is Borland's library: we link it
+and do not reconstruct it. For scale, Scorched was 862 functions and 244,881 bytes.
+
+## Rules taken from Scorched
+
+1. **Work from disassembly, not Ghidra C.** Decompiled C hides block order, stack slots,
+   register use and reloads, which are exactly what has to match. Ghidra may be used for
+   cross-references and names only.
+2. **A mismatch is a source-shape problem until proven otherwise.** Almost every supposed
+   "compiler wall" in Scorched was one.
+3. **Fix the first differing instruction only**, then compile again.
+4. **Check the masked addresses too.** Masking hid swapped sin/cos and wrong globals.
+5. **Compare the full function length**, up to the next function.
+6. **Check that the OBJ is new** before believing a result; a stale one looks like "no change".
+7. **Data has its own check**: order, size and owner of every variable and string.
+8. `scorched/docs/PATTERNS.md` is a starting point, not a rule book: it describes BC++ 4.0
+   with `-v`. Each pattern needs a TC++ 3.0 check before we rely on it.
+
+## Phases
+
+### 0. Set up
+- `git init`; ignore `game/`, `private/`, `toolchain/`.
+- `tools/unpack.py`: unpack Ducks at two load addresses and derive the relocations (711 found so far).
+  Write an unpacked EXE and check that it runs. This is the reference for Ducks.
+- Port `omf.py`, `exe.py`, `cmpfn.py`, `rebuild.py`, `diag.py`, `addresses.py`, `layout.py`
+  from Scorched: TC++ 3.0, two programs, `rel16` calls checked by target.
+- One build command: stage, compile in DOSBox (T:), wait for a fresh OBJ, compare.
+
+**Done when** the two known sound functions pass and a deliberately wrong one fails.
+
+### 1. Map
+- Function list from call targets, function pointers and prologues, with exact lengths.
+- Library map from the TC3 `.LIB` files, so calls show names such as `fopen`.
+- Annotated disassembly (`asm/`), one file per function: callers, callees, strings, globals.
+- Data map: every DGROUP address with its users and access width; far data segments
+  (`1837`, `1894`, `1ba9`, `1c72`) explained.
+
+**Done when** every byte of both images is library, game code, game data or padding.
+
+### 2. Pilot: PickEggs
+Small, not packed, contains its linker stamp, and shares file formats with Ducks. Carry it
+through **to the finished link**, not only to matching functions. Scorched left the link
+until last, and it was still open after all code and data matched.
+
+**Done when** the built `PickEggs.exe` is identical to the shipped one. This also settles
+the linker version and options, `-v`/`-y`, and data order.
+
+### 3. The three small Ducks modules
+XMS, sound front end, Sound Blaster. They fix the flags and the hardware idioms.
+
+**Done when** all three match completely, addresses and data included.
+
+### 4. Main game
+One file means order matters: a backward call is 4 bytes (`push cs; call`), an external one
+5. So the working file always holds **all functions in original order**, with an empty stub
+for each one not yet written. Calls then have the right form from day one.
+
+- Fix structs and globals first (for example the 41-byte and 14-byte records).
+- Go through the segment in address order, in batches of neighbouring functions.
+- Park a function after about 5 failed attempts, note the first difference, return later.
+- Inline assembly (VGA and timer code) is written as `asm` or register pseudo-variables,
+  decided by the bytes.
+- Commit after every verified batch, and re-run the check over everything.
+
+**Done when** all functions, addresses and data match with no stubs left.
+
+### 5. Link and pack
+- Link Ducks and compare with the unpacked reference: code, data, relocations, stack size.
+- Pack with DIET and compare with the shipped `Ducks.exe`.
+
+### 6. Prove and document
+- Clean rebuild of both programs from an empty folder with one command; compare hashes.
+- Play a bundled rolling demo in both versions and compare the screens.
+- Notes on file formats (EGG, saved games, `settings.dat`) and on patterns new to TC++ 3.0.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| The main file may be too big for `TCC` in DOSBox | Test in phase 0 with 64 KB of generated functions |
+| DIET version and options unknown, and we may not have the packer | `unp4-src/diet.exe` still has to be identified. Without it the goal is the unpacked image |
+| Unpacking loses the original EXE header of Ducks (linker stamp, relocation order) | Header fields are proven only by packing, or by analogy with PickEggs |
+| Original inline assembly has several spellings with the same bytes | Accept any that matches and mark it |
+| `emu2` cannot run `TCC` or TLINK 7.00 | DOSBox bridge, batch compiles |

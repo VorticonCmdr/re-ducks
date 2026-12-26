@@ -1,0 +1,25 @@
+# F|image offset|function    D|DGROUP offset|variable
+F|042e7|sub_042e7
+F|04307|sub_04307
+F|04334|sub_04334
+F|04360|sub_04360
+F|043b4|sub_043b4
+F|0445a|sub_0445a
+F|04490|sub_04490
+F|044d8|sub_044d8
+F|04522|sub_04522
+F|045ac|sub_045ac
+F|04621|sub_04621
+F|04764|sub_04764
+F|047d1|sub_047d1
+F|04bcc|sub_04bcc
+F|04d29|sub_04d29
+F|04e4b|sub_04e4b
+F|0508a|sub_0508a
+F|05120|sub_05120
+F|0519c|sub_0519c
+F|05395|sub_05395
+F|05434|sub_05434
+F|054c0|sub_054c0
+F|05538|sub_05538
+F|0565e|sub_0565e

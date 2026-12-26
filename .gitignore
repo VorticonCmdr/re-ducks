@@ -1,0 +1,20 @@
+# original game and disk images
+/game/
+/private/
+*.exe
+*.EXE
+*.egg
+*.EGG
+# compilers and their output
+/toolchain/
+*.OBJ
+*.obj
+*.LIB
+*.lib
+*.MAP
+# generated from the game: unpacked images, disassembly
+/build/
+# local
+/.venv/
+__pycache__/
+.DS_Store
