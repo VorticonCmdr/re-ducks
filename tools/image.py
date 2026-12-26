@@ -26,7 +26,7 @@ class Image:
 def ducks():
     d = open(os.path.join(BUILD, "ducks.bin"), "rb").read()
     r = [int(l, 16) for l in open(os.path.join(BUILD, "ducks.rel"))]
-    return Image("ducks", d, r, 0x1895, {0x4CA: 0x4CA0, 0x1462: 0x14628, 0x149E: 0x149EA, 0x159A: 0x159AE})
+    return Image("ducks", d, r, 0x1895, {0x4CA: 0x4CA0, 0x1462: 0x14628, 0x149E: 0x149EA, 0x159A: 0x159AE, 0x15A4: 0x15A49})
 
 
 def pickeggs():

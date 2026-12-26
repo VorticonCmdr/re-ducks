@@ -205,8 +205,8 @@ char have_nibble = 0;
 char nibble_colors[16] = {0};
 int buttons[3] = {1, 2, 0};
 
-extern char ** far text;
-extern char ** far text2;
+char ** far text = NULL;
+char ** far text2 = NULL;
 
 #define sound_wanted options[0]
 #define gore options[1]

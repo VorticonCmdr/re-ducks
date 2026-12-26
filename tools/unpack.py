@@ -3,7 +3,7 @@
 
     .venv/bin/python tools/unpack.py
 
-Runs the DIET stub in an emulator at two load addresses, up to the first DOS call of
+Runs the DIET stub in an emulator at two load addresses, up to the first instruction of
 the program. The words that differ between the two are the relocations.
 Writes build/ducks.bin (image, segments from 0), build/ducks.rel (relocation offsets)
 and build/DUCKSU.EXE (a runnable unpacked EXE). The relocation table and the header
@@ -30,14 +30,15 @@ def run(d, base):
         u.reg_write(r, v)
     state = {}
 
-    def intr(u, n, _):
-        state["int"] = (n, u.reg_read(UC_X86_REG_AX), u.reg_read(UC_X86_REG_CS) - base, u.reg_read(UC_X86_REG_IP))
+    def start(u, at, size, _):          # the stub itself starts at the same address
+        if bytes(u.mem_read(base * 16 + 3, len(ENTRY))) != ENTRY: return
+        state["entry"] = (u.reg_read(UC_X86_REG_CS) - base, u.reg_read(UC_X86_REG_IP))
         state["ss"] = u.reg_read(UC_X86_REG_SS) - base
         state["sp"] = u.reg_read(UC_X86_REG_SP)
         u.emu_stop()
-    u.hook_add(UC_HOOK_INTR, intr)
+    u.hook_add(UC_HOOK_CODE, start, begin=base * 16, end=base * 16)
     u.emu_start((base + h[11]) * 16 + h[10], 0x10FFFF, timeout=60 * 10**6)
-    assert state["int"][:2] == (0x21, 0x3000), state
+    assert state["entry"] == (0, 0), state
     return bytes(u.mem_read(base * 16, 0x20000)), state
 
 
@@ -46,7 +47,7 @@ def main():
     a, st = run(d, 0x1010)
     b, st2 = run(d, 0x1110)
     assert st == st2
-    print("entry %04x:0000, stack %04x:%04x" % (st["int"][2], st["ss"], st["sp"]))
+    print("entry %04x:%04x, stack %04x:%04x" % (*st["entry"], st["ss"], st["sp"]))
     assert a[3:12] == ENTRY
     # the original stack segment follows the image; the packer's leftovers lie behind it
     rel, i = [], 0
@@ -65,7 +66,10 @@ def main():
         struct.pack_into("<H", img, r, struct.unpack_from("<H", a, r)[0] - 0x1010)
     dg = struct.unpack_from("<H", img, 1)[0]
     print("DGROUP %04x; %d relocations; tail before the leftovers: %s" % (dg, len(rel), img[end - 32:end + 8].hex(" ")))
-    init_end = struct.unpack_from("<H", img, img.index(b"\xbf", 0xb0) + 1)[0]
+    # the startup clears _BSS: mov di, end of data / mov cx, end of _BSS / sub cx, di
+    k = next(k for k in range(0x200) if img[k] == 0xBF and img[k + 3] == 0xB9 and img[k + 6:k + 8] == b"\x2b\xcf")
+    end = dg * 16 + struct.unpack_from("<H", img, k + 1)[0]; rel = [r for r in rel if r < end]
+    print("image ends at %x, where the startup begins to clear; %d relocations" % (end, len(rel)))
     return img, rel, st, dg, end
 
 

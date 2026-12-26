@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "sb.h"
 #include "xms.h"
+#include "blaster.h"
 
 #define SAMPLES 150
 #define LOADED 32

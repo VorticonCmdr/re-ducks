@@ -1,4 +1,4 @@
-/* Extended memory, and the BLASTER environment variable. */
+/* Extended memory */
 
 typedef struct {
     unsigned long length;
@@ -16,5 +16,3 @@ int xms_alloc(unsigned *handle, unsigned kbytes);
 int xms_resize(unsigned handle, unsigned kbytes);
 int xms_release(unsigned *handle);
 int xms_move(XMS_MOVE *move);
-
-int detect_settings(unsigned *baseio, unsigned *irq, unsigned *dma, unsigned *dma16);

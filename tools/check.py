@@ -21,7 +21,7 @@ import image, map as M, omf
 from build import B
 # module -> (program, code frame)
 MODULES = {"pickeggs": ("pickeggs", 0x42E), "ducks": ("ducks", 0x4CA), "sound": ("ducks", 0x1462),
-           "sb": ("ducks", 0x149E), "xms": ("ducks", 0x159A)}
+           "sb": ("ducks", 0x149E), "xms": ("ducks", 0x159A), "blaster": ("ducks", 0x15A4)}
 EMPTY = b"\x55\x8b\xec\x5d\xcb"
 
 
@@ -64,6 +64,8 @@ def compare(pr, o, si, name, a, b, x, frame, private):
             elif g[y:y + 3] == b"\x90\x0e\xe8": got = frame * 16 + ((y + 5 - frame * 16 + im.w(y + 3)) & 0xFFFF)
             else: return err + [(i - a, "call %s here, original %s" % (tgt, g[y:y + 5].hex(" ")))]
             want = sym(pr, tgt)
+            if want is not None and want >= 0x4CA0 and g[y] == 0x9A and im.frame_of(want) and im.w(y + 3) != im.frame_of(want):
+                err.append((i - a, "call of %s in segment %04x, original %04x" % (tgt, im.frame_of(want), im.w(y + 3))))
             if want != got: err.append((i - a, "calls %s, original calls %s" % (tgt, pr.F.get(got) or pr.R.get(got) or hex(got))))
             i += 5; y += 5; continue
         if d[i:i + 2] == b"\x0e\xe8":                                # call to a function above
@@ -113,7 +115,8 @@ def compare_data(pr, m, o, frame):
     for (n, priv), b in ((k, v) for k, v in pr.seen.items() if len(k) == 2 and k[1] == m):
         if len(b) == 1: bases[n] = im.dgbase + next(iter(b))
     for (_, n, priv), b in ((k, v) for k, v in pr.seen.items() if len(k) == 3 and k[2] == m):
-        if len(b) == 1 and n not in bases and n != "DGROUP" and not n.endswith("_TEXT"): bases[n] = next(iter(b)) * 16
+        if len(b) == 1 and n not in ("DGROUP", "_DATA", "_BSS") and not n.endswith("_TEXT"):      # far variables
+            bases[n] = next(iter(b)) * 16 + (bases[n] - im.dgbase if n in bases else 0)
     pubs = {off: n for n, k, off in o.pubs if o.segs[k]["name"].endswith("_TEXT")}
     for si, s in enumerate(o.segs):
         if s["name"].endswith(("_TEXT", "_BSS")) or not s["length"]: continue   # _BSS has no contents in the EXE

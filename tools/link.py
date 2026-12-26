@@ -8,7 +8,11 @@ The new file is toolchain/B/NAME.EXE. Compile first (build.py).
 """
 import os, struct, sys
 import build, image
-PROGRAMS = {"pickeggs": (["PICKEGGS"], os.path.join(image.ROOT, "game", "PickEggs.exe"))}
+# objects, libraries, file to compare with. The header of DUCKSU.EXE is ours (unpack.py):
+# only its image, set of relocations and stack come from the shipped file.
+PROGRAMS = {"pickeggs": (["PICKEGGS"], "T:\\TC3\\LIB\\CL", os.path.join(image.ROOT, "game", "PickEggs.exe")),
+            "ducks": (["DUCKS", "SOUND", "SB", "XMS", "BLASTER"], "T:\\TC3\\LIB\\EMU+T:\\TC3\\LIB\\MATHL+T:\\TC3\\LIB\\CL",
+                      os.path.join(image.BUILD, "DUCKSU.EXE"))}
 
 
 def parts(d):
@@ -18,11 +22,11 @@ def parts(d):
 
 
 def main():
-    name = sys.argv[1]; objs, shipped = PROGRAMS[name]; opts = " ".join(sys.argv[2:])
+    name = sys.argv[1]; objs, libs, shipped = PROGRAMS[name]; opts = " ".join(sys.argv[2:])
     N = name.upper(); exe = os.path.join(build.B, N + ".EXE"); log = os.path.join(build.B, "LINK.LOG")
     for f in (exe, os.path.join(build.B, N + ".MAP")):
         if os.path.exists(f): os.remove(f)
-    build.run([r"T:\TLINK7\TLINK.EXE %s T:\TC3\LIB\C0L+%s,%s,%s,T:\TC3\LIB\CL > LINK.LOG" % (opts, "+".join(objs), N, N)])
+    build.run([r"T:\TLINK7\TLINK.EXE %s T:\TC3\LIB\C0L+%s,%s,%s,%s > LINK.LOG" % (opts, "+".join(objs), N, N, libs)])
     print(open(log, encoding="cp437").read().strip())
     if not os.path.exists(exe): sys.exit("NO EXE")
     a, b = open(exe, "rb").read(), open(shipped, "rb").read()
@@ -31,7 +35,7 @@ def main():
     print("size %d, shipped %d" % (len(a), len(b)))
     print("header  ", " ".join("%x" % x for x in ha)); print("shipped ", " ".join("%x" % x for x in hb))
     print("stamp   ", a[28:62].hex(" ")); print("shipped ", b[28:62].hex(" "))
-    print("relocations: %s" % ("equal" if ra == rb else "same set, other order" if sorted(ra) == sorted(rb) else "differ"))
+    print("relocations: %s" % ("equal" if ra == rb else "same set, other order" if sorted(s * 16 + o for o, s in ra) == sorted(s * 16 + o for o, s in rb) else "differ"))
     d = [i for i in range(max(len(ia), len(ib))) if ia[i:i + 1] != ib[i:i + 1]]
     print("image: %d bytes differ%s" % (len(d), "" if not d else ", first at " + " ".join("%05x" % i for i in d[:12])))
     return 1
