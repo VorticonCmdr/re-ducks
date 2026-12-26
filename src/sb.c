@@ -1,4 +1,4 @@
-/* TCC: -ml -2 */
+/* TCC: -ml -2 -G */
 #include <dos.h>
 #include <conio.h>
 #include "stub.h"

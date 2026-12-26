@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Link a program from the OBJs in toolchain/B and compare it with the shipped EXE.
+
+    link.py pickeggs [LINKER OPTIONS]      e.g. link.py pickeggs /c
+
+Compares the whole file: size, header, relocation table (order too) and image.
+The new file is toolchain/B/NAME.EXE. Compile first (build.py).
+"""
+import os, struct, sys
+import build, image
+PROGRAMS = {"pickeggs": (["PICKEGGS"], os.path.join(image.ROOT, "game", "PickEggs.exe"))}
+
+
+def parts(d):
+    h = struct.unpack_from("<14H", d); at = h[12]
+    rel = [struct.unpack_from("<2H", d, at + 4 * i) for i in range(h[3])]
+    return h, rel, d[h[4] * 16:]
+
+
+def main():
+    name = sys.argv[1]; objs, shipped = PROGRAMS[name]; opts = " ".join(sys.argv[2:])
+    N = name.upper(); exe = os.path.join(build.B, N + ".EXE"); log = os.path.join(build.B, "LINK.LOG")
+    for f in (exe, os.path.join(build.B, N + ".MAP")):
+        if os.path.exists(f): os.remove(f)
+    build.run([r"T:\TLINK7\TLINK.EXE %s T:\TC3\LIB\C0L+%s,%s,%s,T:\TC3\LIB\CL > LINK.LOG" % (opts, "+".join(objs), N, N)])
+    print(open(log, encoding="cp437").read().strip())
+    if not os.path.exists(exe): sys.exit("NO EXE")
+    a, b = open(exe, "rb").read(), open(shipped, "rb").read()
+    if a == b: print("IDENTICAL: %s, %d bytes" % (os.path.basename(shipped), len(a))); return 0
+    (ha, ra, ia), (hb, rb, ib) = parts(a), parts(b)
+    print("size %d, shipped %d" % (len(a), len(b)))
+    print("header  ", " ".join("%x" % x for x in ha)); print("shipped ", " ".join("%x" % x for x in hb))
+    print("stamp   ", a[28:62].hex(" ")); print("shipped ", b[28:62].hex(" "))
+    print("relocations: %s" % ("equal" if ra == rb else "same set, other order" if sorted(ra) == sorted(rb) else "differ"))
+    d = [i for i in range(max(len(ia), len(ib))) if ia[i:i + 1] != ib[i:i + 1]]
+    print("image: %d bytes differ%s" % (len(d), "" if not d else ", first at " + " ".join("%05x" % i for i in d[:12])))
+    return 1
+
+
+if __name__ == "__main__": sys.exit(main())

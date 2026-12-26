@@ -1,6 +1,6 @@
 # Ducks: byte-exact source
 
-Reconstruction of the C source of *Ducks* v1.21 (Hungry Software, 1998-2000) and its egg
+Reconstruction of the C/C++ source of *Ducks* v1.21 (Hungry Software, 1998-2000) and its egg
 selector `PickEggs`, so that Turbo C++ 3.0 produces the original bytes. See
 [PLAN.md](PLAN.md) for the method and [docs/toolchain.md](docs/toolchain.md) for the compiler.
 
@@ -18,6 +18,11 @@ The game, the compiler and everything generated from them are not in the reposit
     .venv/bin/python tools/build.py sb          # compile src/sb.c in DOSBox (bridge on 8386)
     .venv/bin/python tools/check.py -v sb       # compare with the original
     .venv/bin/python tools/check.py -d dsp_read sb      # one function side by side
+
+    .venv/bin/python tools/link.py pickeggs     # link, compare the whole EXE
+
+`PickEggs.exe` is done: the build is identical to the shipped file. Source shapes and flags
+learned so far are in [docs/patterns.md](docs/patterns.md).
 
 Read a function in `build/asm/<program>/<address>.asm`, replace its `STUB` in `src/`, and
 name functions and variables in `names/`. Run `map.py` again to see new names.

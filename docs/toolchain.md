@@ -27,7 +27,7 @@ Run `T:\TEST\TEST.BAT` to test the install; results go to `TEST\TEST.LOG`.
 ## Settings for the game
 
 - Memory model: large (`-ml`), both programs.
-- `Ducks.exe`: contains many 80186/286 instructions, so try `-1` or `-2`.
-- `PickEggs.exe`: no sign of them in the code, so probably the 8086 default.
+- `Ducks.exe`: contains many 80186/286 instructions, built with `-ml -2 -G`.
+- `PickEggs.exe`: `-ml -K -G` as C++, linked with TLINK 7.00. Reproduces the shipped file.
 - `Ducks.exe` was packed with DIET after linking.
-- Other compiler options, and C versus C++, are not established.
+- The Ducks main file is C++, the Sound Blaster module is C; the other two are not established.

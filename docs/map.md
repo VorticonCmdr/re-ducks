@@ -8,12 +8,12 @@ Measured with `tools/`; the segment borders are exact, the purposes are first re
 | Image | Frame | What | Source |
 |---|---|---|---|
 | 00000-04ca0 | 0000 | Startup and `CL.LIB` | library |
-| 04ca0-14628 | 04ca | Main game, 194 functions, 63,880 bytes | `src/ducks.c` |
+| 04ca0-14628 | 04ca | Main game, 194 functions, 63,880 bytes | `src/ducks.cpp` |
 | 14628-149ea | 1462 | Sound front end, 10 functions, 962 bytes | `src/sound.c` |
 | 149ea-159ae | 149e | Sound Blaster, 38 functions, 4,036 bytes | `src/sb.c` |
 | 159ae-15bef | 159a | XMS memory, 10 functions, 577 bytes, one padding byte after it | `src/xms.c` |
 | 15bf0-18938 | 15bf, 1837 | 8087 emulator | library |
-| 18940-18950 | 1894 | `far` variables of the main game: two pointers to text tables at 0 and 4 | `src/ducks.c` |
+| 18940-18950 | 1894 | `far` variables of the main game: two pointers to text tables at 0 and 4 | `src/ducks.cpp` |
 | 18950- | 1895 | DGROUP | |
 
 The far segment holds the menu texts (150 lines) and the extended texts (152 lines).
@@ -36,7 +36,7 @@ explicit initialiser, or are static with one; the pilot will show which.
 | Image | Frame | What | Source |
 |---|---|---|---|
 | 00000-042e7 | 0000 | Startup and `CL.LIB` | library |
-| 042e7-057e5 | 042e | The program, 24 functions, 5,374 bytes, then 11 zero bytes | `src/pickeggs.c` |
+| 042e7-057e5 | 042e | The program, 24 functions, 5,374 bytes, then 11 zero bytes | `src/pickeggs.cpp` |
 | 057f0- | 057f | DGROUP: startup to 0093, program, library from 0a3a, uninitialised 0ba8-0ce1 | |
 
 ## Things the code shows

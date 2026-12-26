@@ -28,17 +28,23 @@ class Program:
         self.at = {}
         for a, n in self.F.items(): self.at[n] = a
         for l in open(os.path.join(image.BUILD, "rtl_%s.txt" % name)):
-            a, n = l.split("|")[:2]; self.at.setdefault(n.lstrip("_") if n.startswith("_") else n, int(a, 16)); self.at.setdefault("~" + n, int(a, 16))
+            a, n = l.split("|")[:2]; self.at.setdefault(plain(n) if n.startswith("_") else n, int(a, 16)); self.at.setdefault("~" + n, int(a, 16))
         self.end = {}
         for l in open(os.path.join(image.BUILD, "funcs_%s.txt" % name)):
             q = l.split("|"); self.end[int(q[0], 16)] = int(q[1], 16)
         self.data = {n: o for o, n in self.G.items()}; self.seen = {}
 
 
+def plain(n):
+    """the name in the source of a public name: _name, or C++ @name$q..."""
+    m = re.match(r"@(\w+)\$q", n)
+    return m[1] if m else n[1:] if n.startswith("_") else n
+
+
 def sym(pr, n):
     """address of a function by its public name"""
     if "~" + n in pr.at: return pr.at["~" + n]
-    return pr.at.get(n[1:] if n.startswith("_") else n)
+    return pr.at.get(plain(n))
 
 
 def compare(pr, o, si, name, a, b, x, frame, private):
@@ -146,7 +152,7 @@ def check(mods, verbose=False, show=None):
         ps = sorted((off, n) for n, k, off in o.pubs if k == si); last = -1
         L = o.segs[si]["length"]
         for k, (a, n) in enumerate(ps):
-            b = ps[k + 1][0] if k + 1 < len(ps) else L; x = sym(pr, n); c = n.lstrip("_")
+            b = ps[k + 1][0] if k + 1 < len(ps) else L; x = sym(pr, n); c = plain(n)
             if x is None or x not in pr.end: print("BAD %-10s %-28s no such function in names/%s.txt" % (m, c, p)); bad += 1; continue
             if x <= last: print("BAD %-10s %-28s out of order" % (m, c)); bad += 1
             last = x
@@ -167,7 +173,7 @@ def check(mods, verbose=False, show=None):
             if priv: continue            # a module's own data: settled at the link
             names += 1
             if len(bases) > 1: places += 1; print("ADR %s: %s stands for %s" % (pn, n, {"%04x" % b: u[:4] for b, u in bases.items()})); continue
-            base = next(iter(bases)); c = n.lstrip("_")
+            base = next(iter(bases)); c = plain(n)
             if c in pr.data and pr.data[c] != base: places += 1; print("ADR %s: %s is at %04x, original uses %04x (%s)" % (pn, c, pr.data[c], base, bases[base][:3]))
             fa = sym(pr, n)
             if c not in pr.data and fa is None and verbose: print("new %s: D|%04x|%s" % (pn, base, c))
@@ -184,4 +190,4 @@ if __name__ == "__main__":
     a = sys.argv[1:]; show = None
     if "-d" in a: k = a.index("-d"); show = a[k + 1]; del a[k:k + 2]
     v = "-v" in a; a = [x for x in a if x != "-v"]
-    sys.exit(0 if check(a or [m for m in MODULES if os.path.exists(os.path.join(image.ROOT, "src", m + ".c"))], v, show) else 1)
+    sys.exit(0 if check(a or [m for m in MODULES if any(os.path.exists(os.path.join(image.ROOT, "src", m + x)) for x in (".c", ".cpp"))], v, show) else 1)

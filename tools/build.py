@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile modules with Turbo C++ 3.0 in the running DOSBox (bridge on port 8386).
 
-    build.py MODULE...          compile src/MODULE.c to toolchain/B/MODULE.OBJ
+    build.py MODULE...          compile src/MODULE.c(pp) to toolchain/B/MODULE.OBJ
     build.py -all
 
 Flags come from the line `/* TCC: -ml -2 */` in the source. A run writes a new
@@ -48,12 +48,12 @@ def compile(mods, timeout=300):
     for h in glob.glob(os.path.join(SRC, "*.h")): shutil.copy(h, os.path.join(B, os.path.basename(h).upper()))
     lines = []
     for m in mods:
-        p = os.path.join(SRC, m + ".c")
+        p = source(m); ext = os.path.splitext(p)[1].upper()
         for x in (".OBJ", ".LOG"):
             if os.path.exists(os.path.join(B, m.upper() + x)): os.remove(os.path.join(B, m.upper() + x))
         text = open(p, encoding="cp437").read().replace("\r\n", "\n").replace("\n", "\r\n")
-        open(os.path.join(B, m.upper() + ".C"), "wb").write(text.encode("cp437"))
-        lines.append("TCC.EXE -c %s %s.C > %s.LOG" % (flags(p), m.upper(), m.upper()))
+        open(os.path.join(B, m.upper() + ext), "wb").write(text.encode("cp437"))
+        lines.append("TCC.EXE -c %s %s%s > %s.LOG" % (flags(p), m.upper(), ext, m.upper()))
     t = run(lines, timeout); ok = True
     for m in mods:
         log = open(os.path.join(B, m.upper() + ".LOG"), encoding="cp437").read()
@@ -64,8 +64,12 @@ def compile(mods, timeout=300):
     return ok
 
 
+def source(m):
+    return next(p for p in (os.path.join(SRC, m + x) for x in (".c", ".cpp")) if os.path.exists(p))
+
+
 def modules():
-    return [os.path.splitext(os.path.basename(p))[0] for p in sorted(glob.glob(os.path.join(SRC, "*.c")))]
+    return [os.path.splitext(os.path.basename(p))[0] for p in sorted(glob.glob(os.path.join(SRC, "*.c*")))]
 
 
 if __name__ == "__main__":

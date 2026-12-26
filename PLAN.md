@@ -1,6 +1,6 @@
 # Plan: byte-exact source for Ducks
 
-**Goal:** C source that Turbo C++ 3.0 compiles and TLINK links into `game/PickEggs.exe`
+**Goal:** C and C++ source that Turbo C++ 3.0 compiles and TLINK links into `game/PickEggs.exe`
 and the unpacked `game/Ducks.exe`, byte for byte. Last step: pack Ducks with DIET and get
 the shipped file.
 
@@ -12,8 +12,8 @@ Names, comments and file names are not in the binaries. Those will be ours.
 |---|---|
 | Runtime is Turbo C++ 3.0, large model | `C0L.OBJ` and `CL.LIB` match; `EXEC` in PickEggs rules out BC++ 3.0 |
 | The Sound Blaster module is **C** | `outp()` leaves a `mov al,0` when compiled as C, not as C++. The EXE has it 27 times |
-| It was built **without `-O`** | `-ml -2` gives two functions (`149ea`, `14a07`) with 0 differences; `-O` removes the `jmp $+2` that the EXE has |
-| The main segment is also unoptimised | 61 `jmp $+2`; expected flags are the same, still to be proven |
+| It was built **without `-O`** | `-ml -2 -G` gives two functions (`149ea`, `14a07`) with 0 differences; `-O` removes the `jmp $+2` that the EXE has |
+| The main segment is also unoptimised | 61 `jmp $+2`; expected flags `-ml -2 -G`, still to be proven. It is **C++** (23 functions call `delete`) |
 | Main game is **one source file** | One segment of 63,880 bytes. Of 1,138 near-form calls only 4 have the `nop` that TLINK adds for forward or cross-file calls |
 | PickEggs is separate and small | One segment, no 286 code |
 
@@ -67,13 +67,16 @@ and do not reconstruct it. For scale, Scorched was 862 functions and 244,881 byt
 
 **Done when** every byte of both images is library, game code, game data or padding.
 
-### 2. Pilot: PickEggs
+### 2. Pilot: PickEggs (done 2026-12-26)
 Small, not packed, contains its linker stamp, and shares file formats with Ducks. Carry it
 through **to the finished link**, not only to matching functions. Scorched left the link
 until last, and it was still open after all code and data matched.
 
-**Done when** the built `PickEggs.exe` is identical to the shipped one. This also settles
-the linker version and options, `-v`/`-y`, and data order.
+**Done when** the built `PickEggs.exe` is identical to the shipped one.
+
+**Result:** identical, 26,518 bytes. C++, `-ml -K -G`, TLINK 7.00 without options. Ducks is
+built with `-G` too, and its main file is C++. See [docs/patterns.md](docs/patterns.md).
+Whether debug options (`-v`, `-y`) were used stays unknown; they are not needed.
 
 ### 3. The three small Ducks modules
 XMS, sound front end, Sound Blaster. They fix the flags and the hardware idioms.

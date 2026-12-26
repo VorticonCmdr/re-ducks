@@ -1,4 +1,4 @@
-/* TCC: -ml -2 */
+/* TCC: -ml -2 -G */
 #include "stub.h"
 
 STUB(sub_14628)

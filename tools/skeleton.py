@@ -12,7 +12,9 @@ for prog in ("ducks", "pickeggs"):
             f.write("# F|image offset|function    D|DGROUP offset|variable\n")
             for l in open(os.path.join(image.BUILD, "funcs_%s.txt" % prog)): q = l.split("|"); f.write("F|%s|%s\n" % (q[0], q[3]))
 for m, (prog, frame) in check.MODULES.items():
-    p = os.path.join(image.ROOT, "src", m + ".c"); im = image.load(prog); F = M.names(prog)[0]
+    p = os.path.join(image.ROOT, "src", m + ".c")
+    if os.path.exists(p + "pp"): p += "pp"
+    im = image.load(prog); F = M.names(prog)[0]
     if os.path.exists(p): print("exists:", p); continue
     fs = [n for a, n in sorted(F.items()) if im.frame_of(a) == frame]
     fl = "-ml" if m == "pickeggs" else "-ml -2"
