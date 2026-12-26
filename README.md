@@ -6,6 +6,19 @@ selector `PickEggs`, so that Turbo C++ 3.0 produces the original bytes. See
 
 The game, the compiler and everything generated from them are not in the repository.
 
+## Registration
+
+Hungry Software stopped selling Ducks and published a registration code for everyone:
+
+    Name: EVERYONE
+    Key:  004893
+
+Enter it in the game under OPTIONS, REGISTER DUCKS. Sources, both from the Internet Archive: the
+[Ducks page](https://web.archive.org/web/20100916182553/http://www.hungrysoftware.com/games/ducks/)
+("now it's yours for free") and the
+[download page](https://web.archive.org/web/20110515105251/http://www.hungrysoftware.com/games/ducks/download.html)
+with the code. The game is free of charge; the pages do not mention a licence for its source.
+
 ## Setup
 
     python3 -m venv .venv && .venv/bin/pip install capstone unicorn
