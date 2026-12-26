@@ -1,7 +1,12 @@
 //! `rand()` of Borland's library. The order of the calls is part of the game.
 
-#[derive(Default)]
 pub struct Rng(pub u32);
+
+impl Default for Rng {
+    fn default() -> Self {
+        Rng(1)
+    }
+}
 
 impl Rng {
     pub fn srand(&mut self, seed: u16) {

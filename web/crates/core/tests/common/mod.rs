@@ -17,6 +17,7 @@ pub fn trace(name: &str) -> Vec<String> {
     s.lines().map(String::from).collect()
 }
 
+#[allow(dead_code)] // not every test uses it
 pub fn crc(data: &[u8]) -> u32 {
     let mut c = flate2::Crc::new();
     c.update(data);

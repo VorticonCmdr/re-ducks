@@ -4,8 +4,10 @@
     .venv/bin/python tools/oracle.py demo N [-wide] [-ppm TICK FILE]
     .venv/bin/python tools/oracle.py main FLIPS [-wide] [-ppm FLIP FILE] [FLIP:INPUT ...]
 
+    .venv/bin/python tools/oracle.py play LEVEL SEED FLIPS [-wide] [FLIP:INPUT ...]
     .venv/bin/python tools/oracle.py traces [-check] [NAME ...]  # all reference traces in web/traces
 
+`play` plays a level with the given input, or random but repeatable input; the first line of its output is that input.
 `demo` calls the functions of the game for one rolling demo. `main` runs main() itself after the
 start-up texts. INPUT arrives at that flip: a number is a key (256 + scan code for special
 keys), dX,Y moves the mouse, pB and rB press and release button B.
@@ -14,7 +16,7 @@ Needs build/ (tools/unpack.py). The program is the unpacked original, untouched.
 delay() (returns at once) and random_seed() (returns SEED). DOS, BIOS, mouse and VGA are imitated
 as far as the game uses them. Sound is skipped with ESC, but calls of play_sample are recorded.
 """
-import gzip, os, struct, sys, zlib
+import gzip, os, random, struct, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 from unicorn import *
 from unicorn.x86_const import *
@@ -297,13 +299,46 @@ def play_main(flips, script, wide=0, extra=None):
     m = start(flip, wide); return m, lines, m.go()
 
 
+def random_input(level, seed, flips):
+    """What a restless player does: walks, changes tools, drops them everywhere, tries the keys"""
+    R = random.Random(level * 1000 + seed); script = []; run = 0
+    dx = dy = 0
+    for n in range(3, flips):
+        if R.random() < .05: dx, dy = R.choice(((0, 0), (R.randrange(-9, 10), R.randrange(-6, 7))))
+        if dx or dy: script.append("%d:d%d,%d" % (n, dx, dy))
+        if R.random() < .03: script.append("%d:%s1" % (n, "r" if run else "p")); run = not run
+        if R.random() < .05: script += ["%d:p0" % n, "%d:r0" % (n + 1)]
+        if R.random() < .012: script += ["%d:p2" % n, "%d:r2" % (n + 1)]
+        if R.random() < .012: script.append("%d:%d" % (n, R.choice((331, 333, 49, 50, 51, 52, 53, 99, 100, 44, 46, 91, 93, 65, 328))))
+    return script
+
+
+def play(level, seed, flips, wide=0, script=None):
+    script = script or random_input(level, seed, flips); plan = {}; lines = ["# " + " ".join(script)]
+    for x in script: n, what = x.split(":"); plan.setdefault(int(n), []).append(what)
+
+    def flip(m):
+        lines.append(state(m))
+        for what in plan.get(m.flips, ()): feed(m, what)
+        if m.flips == flips: m.stop("enough")
+    m = start(None, wide)
+    for name, v in (("level", level), ("lives", 5), ("score", 0), ("in_bonus", 0), ("return_level", 0), ("seed", seed)): m.set(name, v)
+    m.set("smooth", 2, "B"); m.call("srand", seed); m.call("load_level"); m.on_flip = flip; m.flips = 0
+    try: m.call("play_level", 0)
+    except AssertionError:
+        if m.why != "enough": raise
+    return m, lines
+
+
 def picture(m, path):
     w, h, px = m.page("page_shown")
     open(path, "wb").write(b"P6 %d %d 63\n" % (w, h) + b"".join(bytes(m.dac[c * 3:c * 3 + 3]) for c in px))
 
 
 TITLES = "main 1100 100:32 200:32 300:32 400:32"               # titles, menu, start of a demo
-TRACES = {"main": TITLES, **{"demo%d%s" % (n, w[1:]): "demo %d %s" % (n, w) for n in range(6) for w in ("", "-wide")}}
+TRACES = {"main": TITLES, **{"demo%d%s" % (n, w[1:]): "demo %d %s" % (n, w) for n in range(6) for w in ("", "-wide")},
+          **{"play%d%s" % (n, w[1:]): "play %d %d 700 %s" % (n, n + 7, w) for n in range(1, 81, 13) for w in ("", "-wide")},
+          **{"win1" + w[1:]: "play 1 5 2000 %s 5:d80,0 5:p1" % w for w in ("", "-wide")}}
 
 
 def trace(name):
@@ -312,7 +347,8 @@ def trace(name):
 
 
 def trace_of(name):
-    a = TRACES[name].split(); wide = "-wide" in a
+    a = TRACES[name].split(); wide = "-wide" in a; a = [x for x in a if x != "-wide"]
+    if a[0] == "play": return name, ("\n".join(play(*map(int, a[1:4]), wide, a[4:])[1]) + "\n").encode()
     lines = play_main(int(a[1]), a[2:], wide)[1] if a[0] == "main" else play_demo(int(a[1]), wide)[1]
     return name, ("\n".join(lines) + "\n").encode()
 
@@ -332,6 +368,8 @@ def main(a):
     a = list(a); shot = None; wide = "-wide" in a
     if wide: a.remove("-wide")
     if "-ppm" in a: i = a.index("-ppm"); shot = int(a[i + 1]), a[i + 2]; del a[i:i + 3]
+    if a[0] == "play":
+        m, lines = play(*map(int, a[1:4]), wide, a[4:]); print("\n".join(lines)); print("%d flips, state %d" % (m.flips, m.get("level_state")), file=sys.stderr); return
     if a[0] == "main":
         m, lines, why = play_main(int(a[1]), a[2:], wide, lambda m: shot and m.flips == shot[0] and picture(m, shot[1]))
         print("\n".join(lines)); print("%d flips, %s" % (m.flips, why), file=sys.stderr); return

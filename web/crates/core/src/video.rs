@@ -71,6 +71,12 @@ pub struct Video {
     pub full_view: View,
 }
 
+impl Default for Video {
+    fn default() -> Self {
+        Video::new(false)
+    }
+}
+
 impl Video {
     pub fn new(wide: bool) -> Self {
         let mut v = Video {
@@ -113,6 +119,13 @@ impl Video {
     pub fn put_dot(&mut self, x: i32, y: i32, color: u8) {
         if self.plane as i32 == x & 3 {
             self.poke(y * self.stride() + (x >> 2), color);
+        }
+    }
+
+    /// The scratch on an old film: a line in the chosen plane, from the top of the screen
+    pub fn draw_scratch(&mut self, x: i32, rows: i32) {
+        for y in 0..rows {
+            self.poke(y * self.stride() + (x >> 2), b'o');
         }
     }
 

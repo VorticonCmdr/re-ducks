@@ -63,7 +63,7 @@ A port to Rust and WebAssembly is under way in `web/`; [PORT.md](PORT.md) has th
 It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
 
     cd web && npm install
-    npm run dev                                 # so far a page that shows the contents of the data file
+    npm run dev                                 # play the levels; menus and sound are still missing
     npm test
 
     .venv/bin/python tools/oracle.py demo 3     # the original, in an emulator, step by step

@@ -6,7 +6,7 @@ like the DOS version tick for tick, and this is proven against the original prog
 **Source of truth:** `src/ducks.cpp`. It compiles to the original bytes, so what it says is what
 the game does, mistakes included.
 
-Status: approved 2026-12-26; phases 0 to 2 done, phase 3 next.
+Status: approved 2026-12-26; phases 0 to 3 done, phase 4 next.
 
 ## What the source tells us
 
@@ -132,13 +132,28 @@ arguments, and the port repeats the calls: 2,539 steps of drawing in both screen
 43 text pages in three widths each give the same checksums. Small deliberate mistakes in the port are noticed.
 Not compared yet, because they belong to later phases: the overview map of a level, the bouncing title, the boxes of the level choice.
 
-### 3. One level
-`load_level`, movement, tools, contacts, sparks, `play_level`; mouse and keys in the browser.
-**Done when** all 6 demos equal the original in every tick and picture, and a level can be played with the mouse.
+### 3. One level (done 2026-12-26)
+
+`load_level`, movement, tools, contacts, sparks and `play_level` (`things.rs`, `level.rs`, `play.rs`),
+and a page that plays level after level with mouse and keys, still without menus and sound.
+
+- Equal to the original at every `flip_page()` (all things, chance, score, sounds started, colours,
+  picture), in both screen sizes: the 6 demos, 7 levels played with random input (`oracle.py play`),
+  and level 1 won with the mouse. 28 runs in all.
+- In headless Chrome, with real mouse and key events: level 1 won, level 2 follows; giving up starts
+  the level again; the mouse is captured, Esc pauses. Without a captured mouse the game goes on, and
+  the pointer follows while it is over the picture.
+- Counter-check with 6 planted mistakes: 4 are noticed. **Not** noticed: another deadly height of a
+  fall (`fall > 50`) and another depth of digging (`depth > 28`), because no run gets there. Both
+  numbers were compared with the source. Phase 4 needs runs that reach them.
+- `/blocks.html` still shows the blocks of the data file, on the development server only.
 
 ### 4. All levels
 Random play against the oracle in all 84 levels, both screen sizes, every tool and level flag.
 **Done when** there is no difference, and every function of the level code was reached or is listed with a reason.
+
+Random play alone leaves gaps (see phase 3), so this also counts which actions, sounds and branches
+the runs reach, and adds runs with chosen input for the rest.
 
 ### 5. The game around it
 Menus, episodes, help, high scores, demos, saved games, registration, cheats, bonus levels, title and end sequence.

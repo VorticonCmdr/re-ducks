@@ -1,7 +1,9 @@
-//! The browser's view of the game. In phase 2 it shows the blocks of a data file.
+//! The browser's view of the game, and of the blocks of a data file.
 use ducks_core::egg::{self, Egg, Eggs, ALL};
 use ducks_core::game::Game;
-use ducks_core::viewer;
+use ducks_core::{viewer, Runner};
+use std::cell::Cell;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -23,6 +25,106 @@ fn start() {
     }));
 }
 
+fn open(name: &str, data: Vec<u8>) -> Result<Eggs, JsError> {
+    Ok(Eggs(vec![Egg::new(name, data).map_err(|e| JsError::new(&e))?]))
+}
+
+/// Number and name of every level: "1: ...". The numbers have gaps.
+#[wasm_bindgen]
+pub fn levels(name: &str, data: Vec<u8>) -> Result<Vec<String>, JsError> {
+    let eggs = open(name, data)?;
+    Ok((1..=255)
+        .filter_map(|n| {
+            let name = egg::level(&mut eggs.find(b'L', n, ALL)?).name;
+            Some(format!("{n}: {}", name.iter().map(|&c| c as char).collect::<String>()))
+        })
+        .collect())
+}
+
+/// Phase 3: levels without menus. A lost level starts again, a won one leads to the next.
+#[wasm_bindgen]
+pub struct Player {
+    runner: Runner,
+    level: Rc<Cell<i16>>,
+    rgba: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl Player {
+    #[wasm_bindgen(constructor)]
+    pub fn new(name: &str, data: Vec<u8>, level: i16, wide: bool, seed: u16) -> Result<Player, JsError> {
+        let eggs = open(name, data)?;
+        let shown = Rc::new(Cell::new(level));
+        let now = shown.clone();
+        let runner = Runner::new(move |host| async move {
+            let mut g = Game::new(host, eggs, wide);
+            (g.level, g.lives, g.smooth) = (level, 5, 2);
+            g.rng.srand(seed);
+            loop {
+                now.set(g.level);
+                g.seed = g.rng.rand() as u16;
+                g.load_level();
+                if g.play_level().await && !g.in_bonus && !g.was_bonus {
+                    g.level += 1;
+                    if g.eggs.find(b'L', g.level as u8, ALL).is_none() {
+                        g.level = 1;
+                    }
+                }
+            }
+        });
+        Ok(Player { runner, level: shown, rgba: vec![] })
+    }
+
+    /// Runs up to the next picture. Returns how long it stays, in seconds.
+    pub fn frame(&mut self) -> f64 {
+        self.runner.frame();
+        let mut m = self.runner.machine.borrow_mut();
+        m.sounds.clear(); // phase 6
+        m.duration
+    }
+
+    /// Prepares the visible picture as RGBA and returns its address in the memory of the module
+    pub fn pixels(&mut self) -> *const u8 {
+        self.runner.machine.borrow().to_rgba(&mut self.rgba);
+        self.rgba.as_ptr()
+    }
+
+    pub fn width(&self) -> i32 {
+        self.runner.machine.borrow().width
+    }
+
+    pub fn height(&self) -> i32 {
+        self.runner.machine.borrow().height
+    }
+
+    pub fn level(&self) -> i16 {
+        self.level.get()
+    }
+
+    /// Movement of the mouse, in pixels of the game
+    pub fn mouse(&self, dx: i32, dy: i32) {
+        let input = &mut self.runner.machine.borrow_mut().input;
+        input.dx += dx;
+        input.dy += dy;
+    }
+
+    /// 0 left, 1 right, 2 middle
+    pub fn button(&self, number: usize, down: bool) {
+        let input = &mut self.runner.machine.borrow_mut().input;
+        if let Some(b) = if down { &mut input.pressed } else { &mut input.released }.get_mut(number) {
+            *b = true;
+        }
+    }
+
+    /// A character, or 256 + scan code. Like the PC's keyboard buffer it holds 15 keys.
+    pub fn key(&self, key: u16) {
+        let keys = &mut self.runner.machine.borrow_mut().input.keys;
+        if keys.len() < 15 {
+            keys.push_back(key);
+        }
+    }
+}
+
 #[wasm_bindgen]
 pub struct Viewer {
     game: Game,
@@ -35,8 +137,7 @@ pub struct Viewer {
 impl Viewer {
     #[wasm_bindgen(constructor)]
     pub fn new(name: &str, data: Vec<u8>) -> Result<Viewer, JsError> {
-        let egg = Egg::new(name, data).map_err(|e| JsError::new(&e))?;
-        Ok(Viewer { game: Game::new(Default::default(), Eggs(vec![egg]), false), pixels: vec![], width: 0, height: 0 })
+        Ok(Viewer { game: Game::new(Default::default(), open(name, data)?, false), pixels: vec![], width: 0, height: 0 })
     }
 
     /// Kind and number of every block: "M 1", "M 2", ...

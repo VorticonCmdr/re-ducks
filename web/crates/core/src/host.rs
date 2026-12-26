@@ -5,22 +5,34 @@
 //! wait. The page is exchanged when the game goes on, so what the game does to the colours after
 //! the exchange still belongs to the picture that has just become visible, as on the real card.
 
+use crate::game::Sound;
 use crate::video::Video;
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-/// What the player did since the last picture
+/// What the player did since the game looked last
 #[derive(Default, Clone)]
 pub struct Input {
-    pub dx: i16,
-    pub dy: i16,
-    pub pressed: [i16; 3],
-    pub released: [i16; 3],
+    pub dx: i32,
+    pub dy: i32,
+    /// Left, right, middle
+    pub pressed: [bool; 3],
+    pub released: [bool; 3],
     /// As the game sees them: characters, or 256 + scan code
-    pub keys: Vec<u16>,
+    pub keys: VecDeque<u16>,
+}
+
+impl Input {
+    /// Movement, buttons, and one key or 0. The other keys wait, as in the keyboard buffer.
+    pub fn take(&mut self) -> (i32, i32, [bool; 3], [bool; 3], u16) {
+        let keys = std::mem::take(&mut self.keys);
+        let old = std::mem::replace(self, Input { keys, ..Input::default() });
+        (old.dx, old.dy, old.pressed, old.released, self.keys.pop_front().unwrap_or(0))
+    }
 }
 
 /// Where the game and the page meet
@@ -34,8 +46,8 @@ pub struct Machine {
     /// How long it stays, in seconds
     pub duration: f64,
     pub input: Input,
-    /// Sounds to start: number and index
-    pub sounds: Vec<(i16, i16)>,
+    /// What the page has to play since it looked last
+    pub sounds: Vec<Sound>,
 }
 
 pub type Shared = Rc<RefCell<Machine>>;
