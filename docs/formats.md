@@ -123,7 +123,7 @@ Things with a special meaning: 6-10 home for 1 to 5 ducks, 77 bonus sign, 79 ran
 | 2 | The background waves | 80 |
 | 3 | A scratch runs over the picture, like an old film | 71 |
 | 4 | Background colours are not tinted | 55 |
-| 5 | Sprites (colours 0-15) and the panel are not tinted | most |
+| 5 | Colours 0-15 and the sprites in the panel (80-111, shown as 224-255) are not tinted | most |
 | 6 | Faster waves | none |
 
 ### Demo
