@@ -18,3 +18,7 @@
 /.venv/
 __pycache__/
 .DS_Store
+/web/node_modules/
+/web/target/
+/web/pkg/
+/web/dist/

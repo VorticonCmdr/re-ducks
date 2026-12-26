@@ -1,0 +1,12 @@
+[package]
+name = "ducks-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "Ducks for the browser"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ducks-core = { path = "../core" }
+wasm-bindgen = "0.2"

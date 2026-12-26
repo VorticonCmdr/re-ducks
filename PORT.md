@@ -6,7 +6,7 @@ like the DOS version tick for tick, and this is proven against the original prog
 **Source of truth:** `src/ducks.cpp`. It compiles to the original bytes, so what it says is what
 the game does, mistakes included.
 
-Status: proposed 2026-12-26. Nothing below has been started.
+Status: approved 2026-12-26; phases 0 and 1 done, phase 2 next.
 
 ## What the source tells us
 
@@ -33,7 +33,9 @@ Rust would stop there, so each needs a decision. Known so far:
   the font. In the port the array has three entries.
 - `play_level()` reads `demo_moves[demo_move]` also without a demo (null pointer, value unused), and in
   a demo one entry **past the end** once the last move is over. Then the leader's direction comes from
-  whatever is in memory. Phase 1 shows whether any demo runs that long.
+  whatever is in memory. This happens in
+  demos 0, 2 and 3, in the last ticks, when the level is already decided. Only in demo 2 is there still a leader;
+  the original reads a 0 there, which gives the direction -5. The port reads 0 past the end.
 - `egg_files` is a null pointer. The port has a real list.
 
 ## Structure
@@ -44,7 +46,7 @@ Rust would stop there, so each needs a decision. Known so far:
       crates/
         core/              the game. No dependencies, no browser, no clock of its own
         wasm/              thin layer for the browser (wasm-bindgen)
-        trace/             runs the core natively and writes traces for the comparison
+        trace/             (from phase 2) runs the core natively and writes traces for the comparison
     tools/oracle.py        runs the original program and writes the same traces
 
 **Core and page.** The core is one future that owns the whole game state. The page calls
@@ -102,17 +104,21 @@ What this does **not** prove: speed, sound, and the feel of the mouse. Those nee
 
 ## Phases
 
-### 0. Frame
+### 0. Frame (done 2026-12-26)
 Folders, Vite page, wasm module, `flip_page().await` with a test picture; clock with 70 and 60 Hz.
 **Done when** `npm run dev` and `npm run build` work, and the measured speed is right on a 60 Hz and
 a simulated 120 Hz display.
+**Result:** 70.27 and 60.04 pictures a second in Chrome on a 60 Hz display (wanted: 70.09 and 59.98). The
+clock is tested for displays from 30 to 240 Hz. The page shows a test picture.
 
-### 1. Oracle
+### 1. Oracle (done 2026-12-26)
 The original runs in the emulator, from the start to a running demo, and writes traces.
 **Done when** two runs give the same trace, all 6 demos run to their end, a screenshot equals DOSBox, and the
 memory questions above are answered.
-**Risk:** this is the least certain part. If the emulator fails or is too slow, use DOSBox with
-its debugger bridge: slower, and harder to repeat exactly.
+**Result:** `tools/oracle.py` runs the untouched program, also from `main()` through titles and menu into a
+demo. Every demo's level ends within 4 ticks of its last recorded move. 15 different screenshots of titles and menu and 4
+of a demo, taken from DOSBox, appear in the emulator pixel for pixel, fades included. The traces are in `web/traces`:
+the 6 demos in both screen sizes, and the titles.
 
 ### 2. Data and pictures
 EGG reader, images, palette, fonts, text, sprites. A temporary page shows any block.
@@ -153,9 +159,8 @@ job of `PickEggs`), error page, test in Chrome, Firefox and Safari.
 Not included: touch control, better graphics, new levels, network high scores. They can come
 later, since the core knows nothing about the browser.
 
-## Decisions for you
+## Decisions (2026-12-26)
 
-1. **Game data on a public page.** `Main.egg` stays out of the repository, and `npm run dev` takes it from `game/`.
-   Proposal: the published page contains no game data and asks for the file, until the author has agreed to
-   more. For your own use a build option includes it.
-2. **Original mistakes.** Proposal: keep everything that can be noticed in play, and repair only access to foreign memory.
+1. **Game data.** The public page is published without `Main.egg` and asks visitors for the file.
+   `npm run dev` takes it from `game/`.
+2. **Original mistakes stay.** Only accesses outside the game's own memory are repaired.

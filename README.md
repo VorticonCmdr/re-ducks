@@ -56,3 +56,15 @@ the disassembly, `tools/names.py` updates `names/ducks.txt` from the source orde
 Read a function in `build/asm/<program>/<address>.asm`, change the source in `src/`, and
 name functions and variables in `names/`. Run `map.py` again to see new names.
 DOSBox must be at its shell prompt; the build mounts `toolchain/` as T:.
+
+## Web version
+
+A port to Rust and WebAssembly is under way in `web/`; [PORT.md](PORT.md) has the plan and the status.
+It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
+
+    cd web && npm install
+    npm run dev                                 # so far a test picture
+    npm test
+
+    .venv/bin/python tools/oracle.py demo 3     # the original, in an emulator, step by step
+    .venv/bin/python tools/oracle.py traces -check
