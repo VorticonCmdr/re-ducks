@@ -114,7 +114,7 @@ Anim sprites = {0};
 Thing *near_thing = NULL;
 int near_index = 0;
 char smooth = 0;
-int key = 0;
+unsigned key = 0;
 Anim big_font = {0};
 int menu_top = 0;
 Menu *menu = NULL;
@@ -178,8 +178,8 @@ int seed = 0;
 Step *demo_tools = NULL;
 Drop *demo_drops = NULL;
 Step *demo_moves = NULL;
-int demo_tool_count = 0;
-int demo_drop_count = 0;
+unsigned demo_tool_count = 0;
+unsigned demo_drop_count = 0;
 int demo_move_count = 0;
 int demo_move = 0;
 char box_colors[2][2] = {{0x50, 0x59}, {0x5c, 0x5d}};
@@ -3116,7 +3116,7 @@ void center_mouse(Image &image)
     mouse_y = image.height >> 1;
 }
 
-void draw_item(char number, char shade, int step)
+void draw_item(char number, int shade, int step)
 {
     if (number < menu->count)
         draw_big_text(menu->items[number].text, big_font, menu_top + (number << 3) + (number << 4) + 42,
@@ -3181,24 +3181,551 @@ int check_cheats(char *typed, char c)
 
 int playing = 0;
 
-STUB(sub_0c4f0)
+inline void paste_sprite(int x, int y, int number)
+{
+    paste_frame(x, y, sprites.frames[number], world);
+}
+
+/* A bar of 32 steps for one of the levels */
+void run_slider(Item &item, int y)
+{
+    char i;
+    int held = button_held;
+    int going = 1;
+    int looks[2] = {4, 18};
+    List bar;
+
+    init_list(bar, 32);
+    for (i = 0; i < 38; i++)
+        paste_sprite((i << 3) + center_view.left + 9, y, 259 - (i == 0) + (i == 37));
+    for (i = 0; i < 32; i++)
+        add_thing(bar, i * 9 + center_view.left + 20, y + 18, 0, 5);
+    mouse_x = levels[item.number] << 2;
+    while (going) {
+        if (key == 333)
+            mouse_x += 4;
+        if (key == 331)
+            mouse_x -= 4;
+        read_input(128, 1);
+        levels[item.number] = mouse_x >> 2;
+        for (i = 0; i < 32; i++)
+            set_action(bar.items[i], looks[levels[item.number] > i]);
+        animate(bar);
+        for (i = 0; i < 4; i++) {
+            select_plane(i);
+            draw_full();
+            draw_list(bar, full_view, 0);
+        }
+        flip_page();
+        going = held ? button_held : key != ' ' && key != 13 && !button_any;
+        if (item.number == 2)
+            adjust_palette();
+        update_colors(1);
+    }
+}
+
 int picked = 0;
 int always = 1;
 int never = 0;
 
-STUB(sub_0c716)
-STUB(sub_0ce2e)
-STUB(sub_0cf07)
-STUB(sub_0d0c8)
-STUB(sub_0d471)
-STUB(sub_0d4c2)
-STUB(sub_0d4fc)
-STUB(sub_0d55d)
-STUB(sub_0d591)
-STUB(sub_0d5c5)
-STUB(sub_0d6c3)
-STUB(sub_0d715)
-STUB(sub_0d757)
+Item *run_menu(Menu &which, int &chosen, int leave)
+{
+    int *setting;
+    int going = 1;
+    int idle = 0;
+    unsigned waited = 0;
+    int *button;
+    int i;
+    char now, before = 0, over, blink = 0, by_cheat = 0;
+    char typed[33];
+
+    pulse_step = 6;
+    do
+        read_input(320, 200);
+    while (key);
+    clear_typed(typed);
+    menu = &which;
+    load_anim(1, 'S', big_font, ALL);
+    for (i = 0; i < 48; i++) {
+        colors[i + 48] = colors[i] >> 1;
+        colors[i + 96] = colors[i] * 1.3 * (i % 3 == 0);
+    }
+    clear_color(0);
+    load_background(menu->back, ALL);
+    back_dy = 1;
+    back_y = 0;
+    back_dx = 0;
+    back_x = 0;
+    new_image(world, screen_width, screen_height);
+    fill_image(world, 0);
+    clear_screen();
+    menu_top = (screen_height >> 1) - (menu->count * 24 >> 1);
+    if (menu->count < 8 || wide)
+        load_part(world, 'M', 44, 112, screen_height - 15, ALL);
+    else
+        menu_top += 8;
+    if (menu->count < (wide << 1) + 5)
+        load_part(world, 'M', 0, 128, 2, ALL);
+    else
+        menu_top -= 33;
+    for (i = 0; i < menu->count; i++)
+        draw_item(i, (menu->items[i].type == 0) + 1, 8);
+    game_view.x = 0;
+    game_view.y = 0;
+    set_action(pointer.items[0], 20);
+    center_mouse(world);
+    mouse_y = before * 24 + menu_top + 35;
+    if (*menu->items[before].enabled == 0)
+        before = NONE;
+    fade_dir = 1;
+    fade = 0;
+    do {
+        pulse_step++;
+        pulse_step &= 15;
+        read_input(screen_width, screen_height);
+        if (blink) {
+            blink--;
+            if (!blink) {
+                outportb(0x3c8, 0);
+                outportb(0x3c9, 0);
+                outportb(0x3c9, 0);
+                outportb(0x3c9, 0);
+            }
+        }
+        if (fade_dir != -1) {
+            if (waited++ > 500 && !playing) {
+                idle = 1;
+                fade_dir = -1;
+            }
+            switch (key) {
+            case 27:
+                over = menu->count - 1;
+            case ' ':
+            case 13:
+                button_any = 1;
+                waited = 0;
+                break;
+            case 328:
+                over--;
+                if (over >= menu->count)
+                    over = menu->count - 1;
+                mouse_y = over * 24 + menu_top + 35;
+                waited = 0;
+                break;
+            case 336:
+                over++;
+                if (over >= menu->count)
+                    over = 0;
+                mouse_y = over * 24 + menu_top + 35;
+                waited = 0;
+                break;
+            default:
+                over = (mouse_y - menu_top) / 24 - 1;
+                if (key && key < 256) {
+                    if (check_cheats(typed, key))
+                        blink = 5;
+                    if (cheats[8]) {
+                        cheats[8] = 0;
+                        if (&which == &main_menu && !playing) {
+                            idle = 1;
+                            fade_dir = -1;
+                            by_cheat = 1;
+                        }
+                    }
+                    waited = 0;
+                }
+            }
+            now = over;
+            if (now < menu->count) {
+                if (*menu->items[now].enabled == 0)
+                    now = NONE;
+                else if (button_any)
+                    switch (menu->items[now].type) {
+                    case 16:
+                        setting = &options[menu->items[now].number];
+                        *setting = !*setting;
+                        set_item_text(menu->items[now]);
+                        play_effect(13, 1);
+                        waited = 0;
+                        break;
+                    case 19:
+                        button = &buttons[menu->items[now].number];
+                        ++*button;
+                        *button = *button % 3;
+                        set_item_text(menu->items[now]);
+                        play_effect(13, 1);
+                        waited = 0;
+                        break;
+                    case 17:
+                        run_slider(menu->items[now], menu_top + (now << 3) + (now << 4) + 24);
+                        center_mouse(world);
+                        mouse_y = before * 24 + menu_top + 35;
+                        waited = 0;
+                        break;
+                    default:
+                        if (menu->items[now].type == 15)
+                            leave = 1;
+                        if (leave)
+                            fade_dir = -1;
+                        else
+                            going = 0;
+                        play_effect(3, 1);
+                    }
+            }
+        }
+        if (now != before) {
+            draw_item(before, 1, 8);
+            pulse_step = 8;
+            before = now;
+            waited = 0;
+            if (now < menu->count)
+                play_effect(0, 1);
+        } else if (pulsing)
+            draw_item(now, 0, pulse_step);
+        else
+            draw_item(now, 0, 2);
+        pointer.items->x = mouse_x;
+        pointer.items->y = mouse_y;
+        animate(pointer);
+        for (i = 0; i < 4; i++) {
+            select_plane(i);
+            draw_full();
+            draw_list(pointer, full_view, 0);
+        }
+        flip_page();
+        update_colors(0);
+        if (leave)
+            going = fade != 0;
+    } while (going);
+    if (leave) {
+        free_image(background);
+        free_image(world);
+        free_anim(big_font);
+    }
+    use_colors(base_palette);
+    chosen = now;
+    if (idle)
+        return &idle_menus.items[by_cheat];
+    else
+        return &menu->items[now];
+}
+
+/* All 256 colours, for a look at the palette */
+void show_palette()
+{
+    int i, x;
+    Image image;
+    int y, top;
+
+    image.width = 320;
+    image.height = 200;
+    create_image(image, 0, 0, 0, 1);
+    for (i = 0; i < 256; i++) {
+        top = i / 16 * 10;
+        x = i % 16 * 10;
+        for (y = top; y < top + 10; y++)
+            _fmemset(image.rows[y] + x, i, 10);
+    }
+    for (i = 0; i < 4; i++) {
+        select_plane(i);
+        draw_image(image, center_view, 0);
+    }
+    flip_page();
+    getch();
+    free_image(image);
+}
+
+/* Keys during a level */
+void game_keys(int &slow)
+{
+    if (button_next && tool_count)
+        if (++tool_index == tool_count)
+            tool_index = 0;
+    switch (key) {
+    case 0:
+        break;
+    case 'p':
+    case 'P':
+        if (cheats[5])
+            show_palette();
+        break;
+    case 27:
+    case 'q':
+    case 'Q':
+        kill_all();
+        break;
+    case 331:
+        tool_index--;
+        break;
+    case 333:
+        tool_index++;
+        break;
+    case '#':
+        if (cheats[0])
+            level_state = 1;
+        break;
+    case 'd':
+    case 'D':
+        slow = !slow;
+        set_rate(11000 << slow);
+        break;
+    case 'c':
+    case 'C':
+        smooth_scroll = !smooth_scroll;
+        break;
+    case '.':
+    case '>':
+        if (brightness < 31) {
+            brightness++;
+            adjust_palette();
+            init_flash();
+            set_palette();
+        }
+        break;
+    case ',':
+    case '<':
+        if (brightness) {
+            brightness--;
+            adjust_palette();
+            init_flash();
+            set_palette();
+        }
+        break;
+    case ']':
+    case '}':
+        if (speed_level < 31)
+            speed_level++;
+        break;
+    case '[':
+    case '{':
+        if (speed_level)
+            speed_level--;
+        break;
+    default:
+        if (key >= '1' && key <= '9')
+            tool_index = key - '1';
+    }
+}
+
+/* Use the chosen tool at this place */
+void place_tool(int x, int y)
+{
+    int free;
+
+    if (!y)
+        y++;
+    if (logging)
+        fprintf(log_file, "%05u DROP %i %i\n", ticks, x, y);
+    free = world.rows[y][x] == 0;
+    y++;
+    switch (tool) {
+    case 13:
+        if (free)
+            if (ducks.current != NONE) {
+                if (ducks.items[ducks.current].action == 1) {
+                    play_effect(10, 1);
+                    warp_x = x;
+                    warp_y = y;
+                    set_action(ducks.items[ducks.current], 32);
+                }
+            } else {
+                show_message(text[74], NULL);
+                play_effect(23, 1);
+            }
+        break;
+    case 21:
+        if (near_thing)
+            switch (near_thing->action) {
+            case 19:
+                use_tool(near_thing->x, near_thing->y, 24);
+                set_action(*near_thing, 0);
+                break;
+            case 40:
+                set_action(*near_thing, 49);
+                add_sparks(near_thing->x, near_thing->y, 40);
+                play_effect(6, 3);
+                break;
+            default:
+                play_effect(23, 1);
+            }
+        dropped.count = 0;
+        picked = 1;
+        break;
+    case 18:
+        if (ducks.current != near_index)
+            if (ducks.current == NONE || ducks.items[ducks.current].action == 1) {
+                if (ducks.current != NONE)
+                    set_action(ducks.items[ducks.current], 2);
+                if (near_thing && (near_thing->action == 2 || near_thing->action == 4)) {
+                    ducks.current = near_index;
+                    set_action(ducks.items[ducks.current], 1);
+                    ducks.items[ducks.current].dir = 0;
+                    play_effect(19, 1);
+                } else {
+                    ducks.current = NONE;
+                    play_effect(20, 1);
+                }
+            }
+        break;
+    case 80:
+        if (near_thing && near_thing->action != 23 && near_thing->action != 0) {
+            fuse = 0;
+            set_action(*near_thing, 23);
+            score += ducks.count << 3;
+            play_effect(9, 1);
+        }
+        break;
+    case 82:
+        if (!all_dead)
+            if (add_thing(ducks, tools.items[0].x, 100, 84, 0))
+                ducks_left++;
+            else
+                play_effect(23, 1);
+        break;
+    default:
+        if (traits[tool] & 2) {
+            if (free) {
+                if (add_thing(signs, x, y, tool, 5))
+                    play_effect((tool == 40) + 35, 1);
+                else {
+                    show_message(text[75], NULL);
+                    play_effect(23, 1);
+                }
+            } else
+                play_effect(23, 1);
+        } else if (free && tool) {
+            play_effect(8, 1);
+            add_thing(dropped, x, y, tool, 5);
+            tool_flying = 1;
+        } else
+            play_effect(23, 1);
+    }
+}
+
+/* What the player of a demo did at this moment */
+void replay_drops()
+{
+    int i;
+
+    for (i = 0; i < demo_drop_count; i++)
+        if (demo_drops[i].frame == ticks)
+            place_tool(demo_drops[i].x, demo_drops[i].y);
+}
+
+void replay_tools()
+{
+    int i;
+
+    for (i = 0; i < demo_tool_count; i++)
+        if (demo_tools[i].frame == ticks)
+            tool_index = demo_tools[i].value;
+}
+
+/* Some tools are for a duck or a thing near the pointer */
+void look_near()
+{
+    switch (tool) {
+    case 18:
+        find_near(ducks, 1);
+        break;
+    case 80:
+        find_near(tools, 1);
+        break;
+    case 21:
+        if (!digging && !tool_flying) {
+            if (!picked)
+                find_near(signs, 1);
+            picked = 0;
+        }
+        break;
+    }
+}
+
+int has_tool(int wanted)
+{
+    int found = 0;
+    int i;
+
+    for (i = 0; i < tool_count; i++)
+        if (tool_ids[i] == wanted)
+            found = 1;
+    return found;
+}
+
+int has_sign()
+{
+    int found = 0;
+    int i;
+
+    for (i = 0; i < tool_count; i++)
+        if (traits[tool_ids[i]] & 2)
+            found = 1;
+    return found;
+}
+
+/* The palette of the level, in the light of the level */
+void tint_palette()
+{
+    int k;
+    float light;
+    int i, c;
+
+    c = 0;
+    text_colors[1] = text_colors[1] + 144;
+    text_colors[2] = 91;
+    use_colors(tinted_palette);
+    for (i = 0; i < 224; i++) {
+        light = base_palette[c] + base_palette[c + 1];
+        light /= 2;
+        for (k = 0; k < 3; k++) {
+            tinted_palette[c] = base_palette[c] * (1 - tint_amount) + tint[k] * light * tint_amount;
+            c++;
+        }
+    }
+    if (flags[4])
+        for (i = 192; i < 240; i++)
+            tinted_palette[i] = base_palette[i];
+    if (flags[5]) {
+        for (i = 0; i < 48; i++)
+            tinted_palette[i] = base_palette[i];
+        for (i = 240; i < 336; i++)
+            tinted_palette[i + 432] = base_palette[i];
+    } else
+        for (i = 240; i < 336; i++)
+            tinted_palette[i + 432] = tinted_palette[i];
+}
+
+/* back_speed is one of nine directions */
+void init_back_speed()
+{
+    int dx = -(back_speed % 3 - 1);
+    int dy = -(back_speed / 3 - 1);
+
+    back_y = 0;
+    back_dy = (background.height + dy) % background.height;
+    back_x = 0;
+    back_dx = (background.width + dx) % background.width;
+}
+
+void move_list(List &list)
+{
+    char i;
+
+    for (i = 0; i < list.count; i++)
+        move_thing(list.items[i], 0, 0);
+}
+
+void draw_counter(int n, int digits, int x, int y)
+{
+    int i;
+
+    for (i = digits - 1; i >= 0; i--) {
+        draw_frame(112, x + (i << 2) + (i << 3), y, sprites, panel_view, 144);
+        draw_frame(n % 10 + 113, x + (i << 2) + (i << 3), y, sprites, panel_view, 144);
+        n /= 10;
+    }
+}
+
 STUB(sub_0d7ee)
 STUB(sub_0e8ad)
 STUB(sub_0e8c3)
