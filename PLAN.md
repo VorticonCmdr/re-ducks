@@ -88,7 +88,7 @@ gives the original code, apart from the addresses the linker fills in. The Sound
 module is C; XMS and sound effects give the same bytes as C and as C++, kept as C. The mixer looks like SMIX by Ethan Brodsky
 (recognised from memory, not compared with its source).
 
-### 4. Main game
+### 4. Main game (done 2026-12-26)
 One file means order matters: a backward call is 4 bytes (`push cs; call`), an external one
 5. So the working file always holds **all functions in original order**, with an empty stub
 for each one not yet written. Calls then have the right form from day one.
@@ -101,6 +101,10 @@ for each one not yet written. Calls then have the right form from day one.
 - Commit after every verified batch, and re-run the check over everything.
 
 **Done when** all functions, addresses and data match with no stubs left.
+
+**Result:** 194 functions, 63,880 bytes, and 10,348 bytes of data, in `src/ducks.cpp`
+(C++, `-ml -2 -G -K`, no `-O`). With the small modules: 276 of 276 functions of both programs.
+Not proven yet: linking, packing, and running the result. Names are ours.
 
 ### 5. Link and pack
 - Link Ducks and compare with the unpacked reference: code, data, relocations, stack size.

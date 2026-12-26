@@ -21,9 +21,13 @@ The game, the compiler and everything generated from them are not in the reposit
 
     .venv/bin/python tools/link.py pickeggs     # link, compare the whole EXE
 
-`PickEggs.exe` is done: the build is identical to the shipped file. Source shapes and flags
-learned so far are in [docs/patterns.md](docs/patterns.md).
+`PickEggs.exe` is done: the build is identical to the shipped file. All
+functions and data of `Ducks.exe` match as well; linking and packing it are still open.
+Source shapes and flags learned so far are in [docs/patterns.md](docs/patterns.md).
 
-Read a function in `build/asm/<program>/<address>.asm`, replace its `STUB` in `src/`, and
+Helpers: `tools/try.py FILE` compiles a small test and lists its code, `tools/lift.py` drafts C from
+the disassembly, `tools/names.py` updates `names/ducks.txt` from the source order.
+
+Read a function in `build/asm/<program>/<address>.asm`, change the source in `src/`, and
 name functions and variables in `names/`. Run `map.py` again to see new names.
 DOSBox must be at its shell prompt; the build mounts `toolchain/` as T:.

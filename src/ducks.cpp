@@ -10,7 +10,6 @@
 #include <time.h>
 #include "ducks.h"
 #include "sound.h"
-#include "stub.h"
 
 #define ALL 0xff
 #define NONE 0xff
