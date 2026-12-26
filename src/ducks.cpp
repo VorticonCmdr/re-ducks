@@ -837,7 +837,7 @@ void free_sprites(Anim &anim)
     delete anim.frames;
 }
 
-void draw_frame(const int &number, int x, long y, Anim &anim, View &view, int shade)
+void draw_frame(const int &number, int x, long y, Anim &anim, View &view, char shade)
 {
     int i = 0;
     int skip = 0;
@@ -2293,7 +2293,7 @@ void touch_things()
                             if (ducks.items[i].action != 1 && ducks.items[i].dx) {
                                 set_action(ducks.items[i], 0);
                                 set_action(tools.items[k], 30);
-                                tools.items[k].dx = ducks.items[i].dx;
+                                tools.items[k].dx = ducks.items[i].dx > 0 ? 1 : -1;
                                 tools.items[k].dy = -1;
                                 play_effect(20, 1);
                                 score += 20;
@@ -2401,7 +2401,9 @@ void touch_things()
                             play_effect(20, 1);
                             score += (combo_time >> 4) + (bonus_time >> 8) + 5;
                             combo_time = 160;
+                            break;
                         }
+            break;
         }
 }
 
@@ -2417,6 +2419,7 @@ void toggle_traps()
             break;
         case 44:
             set_action(tools.items[i], 45);
+            break;
         }
 }
 
@@ -2494,13 +2497,14 @@ void animate(List &list)
             case 27:
                 set_action(list.items[i], list.items[i].speed + 5);
                 if (list.items[i].speed <= 0) {
-                    if (!--homes)
+                    if (--homes == 0)
                         level_state = 1;
                     set_action(list.items[i], 5);
                     show_message(text[44], NULL);
                     score += 25;
                     play_effect(12, 1);
                 }
+                break;
             }
             if (go_on) {
                 list.items[i].action = next_action[list.items[i].action];
@@ -2524,8 +2528,7 @@ void remove_spark(int i)
 
 void move_sparks()
 {
-    int y;
-    int i, x;
+    int i, x, y;
 
     for (i = 0; i < spark_count; i++) {
         sparks[i].x += sparks[i].dx;
@@ -2543,7 +2546,7 @@ void move_sparks()
                         world.rows[y][x] = sparks[i].color;
                     sparks[i].dy = 8;
                     sparks[i].size--;
-                    if (!sparks[i].size) {
+                    if (sparks[i].size == 0) {
                         remove_spark(i);
                         i--;
                     }
@@ -2555,8 +2558,8 @@ void move_sparks()
 
 void draw_sparks()
 {
-    int y;
-    int i, x;
+    int i;
+    unsigned x, y;
 
     for (i = 0; i < spark_count; i++) {
         x = (sparks[i].x >> 3) - game_view.x + game_view.left;
@@ -2568,7 +2571,7 @@ void draw_sparks()
     }
 }
 
-void draw_list(List &list, View view, int shade)
+void draw_list(List &list, View view, char shade)
 {
     int number, marked;
     long y;
@@ -2586,10 +2589,8 @@ void draw_list(List &list, View view, int shade)
             break;
         case 1:
         case 2:
-            if (cheats[6])
-                number = (2 - list.items[i].action) * 12 + (list.items[i].dx << 2) + walk_frame + 6;
-            else
-                number = (2 - list.items[i].action) * 12 + 6 - (list.items[i].dx << 2) + walk_frame;
+            number = cheats[6] ? (2 - list.items[i].action) * 12 + (list.items[i].dx << 2) + walk_frame + 6
+                               : (2 - list.items[i].action) * 12 + 6 - (list.items[i].dx << 2) + walk_frame;
             break;
         case 4:
             if (list.items[i].dx)
@@ -2677,7 +2678,7 @@ void update_colors(int always)
             fade_dir = 0;
         } else {
             outportb(0x3c8, fade_from);
-            for (i = fade_from * 3; i < 768; i++)
+            for (i = fade_from + (fade_from << 1); i < 768; i++)
                 outportb(0x3c9, palette[i] * fade >> 6);
             if (fade <= 0) {
                 fade = 0;
@@ -2748,6 +2749,7 @@ void draw_map(Image &image)
         case 9:
         case 10:
             paste_frame(tools.items[y].x / 4 + left, tools.items[y].y / 4 + top, sprites.frames[82], image);
+            break;
         }
     for (x = left; x < px; x++) {
         image.rows[top - 1][x] = 0;
@@ -2763,7 +2765,7 @@ void draw_map(Image &image)
 }
 
 /* Until a key is hit, or for some time */
-void show_image(Image &image, int time)
+void show_image(Image &image, unsigned time)
 {
     char p, step;
 
@@ -2883,9 +2885,13 @@ void use_colors(char *p)
     colors = p;
 }
 
+inline int center_text(char *s)
+{
+    return (320 - text_width(s)) >> 1;
+}
+
 void show_scores(int time)
 {
-    char *title;
     Image image;
     char s[16];
     char own[768];
@@ -2897,14 +2903,13 @@ void show_scores(int time)
     if (load_image(image, 'M', 7, 0, 1, ALL, 1)) {
         text_colors[1] = 3;
         text_colors[2] = 0;
-        title = text[1];
-        draw_text(image, title, (320 - text_width(title)) >> 1, 30);
+        draw_text(image, text[1], center_text(text[1]), 30);
         text_colors[1] = 1;
         for (i = 0; i < 10; i++) {
             draw_text(image, scores[i].name, 45, y);
             sprintf(s, "%u", scores[i].score);
             draw_text(image, s, 275 - text_width(s), y);
-            y += (!i << 2) + 12;
+            y += ((i == 0) << 2) + 12;
             text_colors[1] = 2;
         }
         show_image(image, time);
@@ -2913,13 +2918,13 @@ void show_scores(int time)
     use_colors(base_palette);
 }
 
-void draw_number(int n, int x, int y, View &view, int shade, int digits)
+void draw_number(int n, int x, int y, View &view, char shade, int digits)
 {
     int i;
 
     for (i = digits - 1; i >= 0; i--) {
         draw_frame(n % 10 + 113, x + (i << 2) + (i << 3), y, sprites, view, shade);
-        n = n / 10;
+        n /= 10;
     }
 }
 
@@ -2989,7 +2994,7 @@ void draw_totals()
                 for (digit = 5; digit >= 0; digit--) {
                     draw_frame(112, (digit << 2) + (digit << 3) + 150, line * 20 + 70, sprites, center_view, 0);
                     draw_frame(n % 10 + 113, (digit << 2) + (digit << 3) + 150, line * 20 + 70, sprites, center_view, 0);
-                    n = n / 10;
+                    n /= 10;
                 }
             }
         }

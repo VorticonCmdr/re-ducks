@@ -104,8 +104,8 @@ struct Letter {
 };
 
 struct Spark {
-    long x;
-    long y;
+    unsigned long x;
+    unsigned long y;
     int dx;
     int dy;
     char color;
