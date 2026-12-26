@@ -230,8 +230,16 @@ impl Video {
     pub fn draw_frame(&mut self, frame: &Frame, x: i32, y: i32, view: &View, shade: u8) {
         // In 320 x 200 the original forgets the left edge of the view.
         let left = if self.wide { (view.left >> 2) as u8 as i32 } else { 0 };
-        let (x, y) = (x - frame.ox, y + view.top - frame.oy);
-        for py in cut(y, frame.height, view.top, view.bottom) {
+        let x = x - frame.ox;
+        let mut y = y + view.top - frame.oy;
+        let mut rows = cut(y, frame.height, view.top, view.bottom);
+        if y > i16::MAX as i32 {
+            // An explosion above the world is at 65534. The test for the top edge sees that number,
+            // the loop has only 16 bits: the picture is seen, and not cut.
+            y = y as i16 as i32;
+            rows = y..(y + frame.height).min(view.bottom);
+        }
+        for py in rows {
             for px in cut(x, frame.width, 0, view.width) {
                 let c = frame.data[((py - y) * frame.width + px - x) as usize];
                 if c != 0 && self.plane as i32 == px & 3 {

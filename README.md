@@ -59,15 +59,21 @@ DOSBox must be at its shell prompt; the build mounts `toolchain/` as T:.
 
 ## Web version
 
-A port to Rust and WebAssembly is under way in `web/`; [PORT.md](PORT.md) has the plan and the status.
+A port to Rust and WebAssembly is in `web/`; [PORT.md](PORT.md) has the plan, the results and what differs.
 It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
 
     cd web && npm install
-    npm run dev                                 # play the levels; menus and sound are still missing
-    npm test
+    npm run dev                                 # play; takes Main.egg from game/. /blocks.html shows its contents
+    npm run build                               # static files in web/dist, without Main.egg: visitors choose their own
+    npm test                                    # compares the port with what the original did
 
     .venv/bin/python tools/oracle.py demo 3     # the original, in an emulator, step by step
     .venv/bin/python tools/oracle.py traces -check
-    .venv/bin/python tools/drawtest.py -check   # single functions of the original
+    .venv/bin/python tools/drawtest.py -check   # single functions
+    .venv/bin/python tools/soundtest.py -check  # its mixer
+    .venv/bin/python tools/sessions.py check    # menus and scenes, 10 minutes; one of them: check NAME
+    .venv/bin/python tools/explore.py check     # all levels, half an hour
+    .venv/bin/python tools/explore.py missed    # code of the original that no recording reached
 
-The Rust tests need the game's data file, `game/Eggs/Main.egg`.
+The tests need the game's data file, `game/Eggs/Main.egg`. The page has to come from a web server (`npm run preview`
+is one), not from a file on the disk. Settings and saved games of the DOS version can be brought in and taken out.

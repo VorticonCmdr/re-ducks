@@ -55,6 +55,7 @@ pub struct Block {
     pub offset: usize,
 }
 
+#[derive(Clone)]
 pub struct Egg {
     pub name: String,
     pub data: Rc<[u8]>,

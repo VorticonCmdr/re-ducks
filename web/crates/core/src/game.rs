@@ -2,6 +2,8 @@
 use crate::egg::{self, fatal_error, Action, Animation, Demo, Eggs, Frame, ALL};
 use crate::host::Shared;
 use crate::image::{Image, Solid};
+use crate::menu::Menu;
+use crate::shell::{DataFile, Episode, Score};
 use crate::palette::Palette;
 use crate::rng::Rng;
 use crate::text::Font;
@@ -19,10 +21,12 @@ pub const END: u16 = 999;
 pub enum Sound {
     /// `play_sample()`: number and index. Index 1 plays beside the others, 4 repeats.
     Play(i16, i16),
-    /// `loop_sample()`
-    Loop(u8),
-    /// `load_ambient()`
-    LoadAmbient(u8),
+    /// `loop_sample()`: number, volume up to 32, data file or ALL
+    Loop(u8, u8, u8),
+    /// `stop_loop()`
+    StopLoop,
+    /// `load_ambient()`: number, volume, data file
+    LoadAmbient(u8, u8, u8),
     /// `play_ambient()`: a random number that chooses one of the loaded ones
     Ambient(i16),
     /// `free_samples()`: stop all, forget the ambient ones
@@ -50,11 +54,6 @@ pub struct Game {
     pub background: Image,
     pub scroll: Scroll,
 
-    /// 0 to 31
-    pub speed_level: u8,
-    pub brightness: u8,
-    pub sound_wanted: bool,
-
     pub bounce_step: i32,
     pub fade: i32,
     pub fade_dir: i32,
@@ -72,15 +71,15 @@ pub struct Game {
     pub button_use: bool,
     pub button_next: bool,
     pub button_any: bool,
+    pub button_held: bool,
     /// Buttons for walk, tool change and use: 0 left, 1 right, 2 middle
     pub buttons: [u8; 3],
     pub key: u16,
 
     // options
-    pub gore: bool,
-    pub smooth_scroll: bool,
-    pub pulsing: bool,
-    pub volume: u8,
+    pub options: [u8; 6],
+    /// 0 to 31 each
+    pub levels: [u8; 3],
     pub cheats: [bool; 10],
 
     // the level
@@ -154,12 +153,62 @@ pub struct Game {
     pub was_bonus: bool,
     pub return_level: i16,
 
+    // the menus
+    pub menus: Vec<Menu>,
+    /// The visible one
+    pub menu: usize,
+    pub menu_top: i32,
+    pub big_font: Vec<Frame>,
+    pub pulse_step: u8,
+    pub playing: bool,
+    /// Without a sound card there is no menu for sound
+    pub sound_on_card: bool,
+    /// Write the settings and scores at every menu, not only at the end: web pages are often just closed
+    pub autosave: bool,
+    /// Things of a scene: a slider, the guide, the farewell
+    pub scene: List,
+    pub scores_next: bool,
+
+    // the whole game
+    pub data_files: Vec<DataFile>,
+    pub episodes: Vec<Episode>,
+    pub help_texts: Vec<Episode>,
+    pub demos: Vec<Episode>,
+    pub free_levels: u8,
+    pub new_level: bool,
+    pub next_life: i16,
+    pub totals: [i16; 5],
+    pub registered: bool,
+    pub owner: Vec<u8>,
+    pub owner_code: u16,
+    pub game_id: u16,
+    pub last_game_id: u16,
+    pub scores: Vec<Score>,
+    /// The cheat that writes down what a player does: name and content of the file
+    pub log: Option<(String, String)>,
+    pub logged_dx: i8,
+
     pub demo: Option<Demo>,
     pub demo_dir: i8,
 
+    /// For searches: draws one plane without the world, and publishes nothing
+    pub quick: bool,
+    /// The lists of the level are no longer valid; only the trace asks
+    pub freed: bool,
     /// Shared with the test that reads it
     pub trace: Option<Rc<RefCell<Trace>>>,
 }
+
+/// Places in `options`; 2 is not used
+pub const SOUND: usize = 0;
+pub const GORE: usize = 1;
+pub const SMOOTH_SCROLL: usize = 3;
+pub const PULSING: usize = 4;
+pub const WIDE: usize = 5;
+/// Places in `levels`
+pub const VOLUME: usize = 0;
+pub const SPEED: usize = 1;
+pub const BRIGHTNESS: usize = 2;
 
 impl Game {
     pub fn new(host: Shared, eggs: Eggs, wide: bool) -> Game {
@@ -167,13 +216,9 @@ impl Game {
             host,
             eggs,
             video: Video::new(wide),
-            speed_level: 29,
-            brightness: 16,
-            volume: 12,
-            sound_wanted: true,
-            gore: true,
-            smooth_scroll: true,
-            pulsing: true,
+            options: [1, 1, 0, 1, 1, wide as u8],
+            levels: [12, 29, 16],
+            free_levels: 20,
             buttons: [1, 2, 0],
             ducks_right: true,
             messages: std::array::from_fn(|_| Image::new(316, 15)),
@@ -188,12 +233,20 @@ impl Game {
         }
         g.sprites = g.load_anim(0, b'S', ALL);
         g.load_actions();
+        g.build_index();
+        g.build_menus();
         g
+    }
+
+    pub fn option(&self, number: usize) -> bool {
+        self.options[number] != 0
     }
 
     pub async fn flip_page(&mut self) {
         self.trace_line();
-        self.host.borrow_mut().publish(&self.video, self.speed_level);
+        if !self.quick {
+            self.host.borrow_mut().publish(&self.video, self.levels[SPEED]);
+        }
         crate::host::next_picture().await;
         self.video.swap_pages();
         self.bounce_step = (self.bounce_step + 1) % 10;
@@ -206,7 +259,7 @@ impl Game {
     }
 
     pub fn play_effect(&mut self, number: i16, index: i16) {
-        if self.sound_wanted {
+        if self.option(SOUND) {
             if let Some(t) = &mut self.trace {
                 t.borrow_mut().sounds.push((number, index));
             }
@@ -215,6 +268,19 @@ impl Game {
     }
 
     pub fn sound(&mut self, what: Sound) {
+        if self.sound_on_card || !matches!(what, Sound::Rate(_)) {
+            if let Some(t) = &mut self.trace {
+                t.borrow_mut().heard.push(match what {
+                    Sound::Play(n, index) => format!("{n}:{index}"),
+                    Sound::Loop(n, volume, set) => format!("L{n}:{volume}:{set}"),
+                    Sound::StopLoop => "S".into(),
+                    Sound::LoadAmbient(n, volume, _) => format!("A{n}:{volume}"),
+                    Sound::Ambient(_) => "W".into(),
+                    Sound::Free => "F".into(),
+                    Sound::Rate(r) => format!("H{r}"),
+                });
+            }
+        }
         self.host.borrow_mut().sounds.push(what);
     }
 
@@ -231,6 +297,12 @@ impl Game {
         self.button_next = pressed[next];
         self.button_use = pressed[using];
         self.button_any = pressed.contains(&true);
+        if self.button_any {
+            self.button_held = true;
+        }
+        if released.contains(&true) {
+            self.button_held = false;
+        }
         self.mouse_x = (self.mouse_x + dx).clamp(0, width - 1);
         self.mouse_y = (self.mouse_y + dy).clamp(0, height - 1);
         self.key = if key == b'=' as u16 { b'+' as u16 } else { key };
@@ -287,12 +359,12 @@ impl Game {
         Some(image)
     }
 
-    /// `load_part()`: a picture without its colour 0 into the world
-    pub fn load_part(&mut self, kind: u8, number: u8, color: u8, row: i32, set: u8) -> bool {
+    /// `load_part()`: a picture without its colour 0 into another picture
+    pub fn load_part(&mut self, image: &mut Image, kind: u8, number: u8, color: u8, row: i32, set: u8) -> bool {
         let Some(mut r) = self.eggs.find(kind, number, set) else { return false };
         let p = egg::picture(&mut r);
         self.palette.load(color, &p.palette);
-        self.world.draw_picture(&p, color, false, row, false);
+        image.draw_picture(&p, color, false, row, false);
         true
     }
 
@@ -304,7 +376,7 @@ impl Game {
         self.scroll.mask_x = image.width as u16 - 1;
         self.scroll.mask_y = image.height as u16 - 1;
         self.background = image;
-        self.palette.init_flash(self.brightness);
+        self.palette.init_flash(self.levels[BRIGHTNESS]);
     }
 
     /// Once per picture: fading, lightning, and the moving background
@@ -314,7 +386,7 @@ impl Game {
                 if self.fade_dir == -1 {
                     self.fade_dir = 0;
                 } else {
-                    self.palette.adjust(self.brightness);
+                    self.palette.adjust(self.levels[BRIGHTNESS]);
                 }
             }
             self.fade += self.fade_dir;

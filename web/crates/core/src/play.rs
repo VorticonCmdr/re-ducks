@@ -1,6 +1,6 @@
 //! `play_level()`: the main loop of a level.
 use crate::egg::ALL;
-use crate::game::{Game, Sound};
+use crate::game::{Game, Sound, BRIGHTNESS, GORE, SMOOTH_SCROLL, SPEED, VOLUME};
 use crate::image::Image;
 use crate::palette::Table;
 use crate::things::{Id, List, NONE};
@@ -50,7 +50,7 @@ impl Game {
     /// Keep a place of the world in sight
     fn scroll_to(&mut self, x: i32, y: i32) {
         let mut v = self.game_view;
-        if self.smooth_scroll {
+        if self.option(SMOOTH_SCROLL) {
             v.x = self.scroll_axis(x, v.width >> 1, v.x, self.world.width - v.width);
             v.y = self.scroll_axis(y, v.height >> 1, v.y, self.world.height - v.height);
         } else {
@@ -77,9 +77,9 @@ impl Game {
     }
 
     fn change_brightness(&mut self, by: i8) {
-        self.brightness = self.brightness.wrapping_add_signed(by);
-        self.palette.adjust(self.brightness);
-        self.palette.init_flash(self.brightness);
+        self.levels[BRIGHTNESS] = self.levels[BRIGHTNESS].wrapping_add_signed(by);
+        self.palette.adjust(self.levels[BRIGHTNESS]);
+        self.palette.init_flash(self.levels[BRIGHTNESS]);
         self.video.set_palette(&self.palette.bright);
     }
 
@@ -104,11 +104,11 @@ impl Game {
                     *fast = !*fast;
                     self.sound(Sound::Rate(11000 << *fast as u16));
                 }
-                b'C' => self.smooth_scroll = !self.smooth_scroll,
-                b'.' | b'>' if self.brightness < 31 => self.change_brightness(1),
-                b',' | b'<' if self.brightness > 0 => self.change_brightness(-1),
-                b']' | b'}' => self.speed_level = (self.speed_level + 1).min(31),
-                b'[' | b'{' => self.speed_level = self.speed_level.saturating_sub(1),
+                b'C' => self.options[SMOOTH_SCROLL] = !self.option(SMOOTH_SCROLL) as u8,
+                b'.' | b'>' if self.levels[BRIGHTNESS] < 31 => self.change_brightness(1),
+                b',' | b'<' if self.levels[BRIGHTNESS] > 0 => self.change_brightness(-1),
+                b']' | b'}' => self.levels[SPEED] = (self.levels[SPEED] + 1).min(31),
+                b'[' | b'{' => self.levels[SPEED] = self.levels[SPEED].saturating_sub(1),
                 digit @ b'1'..=b'9' => self.tool_index = digit - b'1',
                 _ => (),
             },
@@ -186,8 +186,8 @@ impl Game {
         let (w, h) = (self.video.width, self.game_view.bottom);
         self.game_view.x = center_axis(self.mouse_x, w, self.world.width - w);
         self.game_view.y = center_axis(self.mouse_y, h, self.world.height - h);
-        if self.volume != 0 && self.music != 0 {
-            self.sound(Sound::Loop(self.music));
+        if self.levels[VOLUME] != 0 && self.music != 0 {
+            self.sound(Sound::Loop(self.music, self.levels[VOLUME], self.level_set));
         }
     }
 
@@ -207,6 +207,7 @@ impl Game {
         let mut look = (0, 0);
         let mut demo_move = 0;
 
+        self.host.borrow_mut().in_level = !demo;
         self.blinking = self.flags[0];
         self.button_run = false;
         self.holes = self.load_anim(self.hole_anim, b'C', self.level_set);
@@ -246,6 +247,9 @@ impl Game {
                 self.sound(Sound::Ambient(n));
             }
             self.ticks = self.ticks.wrapping_add(1);
+            if self.quick {
+                self.measure();
+            }
             if self.was_bonus {
                 self.bonus_arrivals();
             }
@@ -334,6 +338,8 @@ impl Game {
                 }
             }
             if self.tool_index != self.old_tool_index {
+                let index = self.tool_index;
+                self.write_log(&format!("TOOL {index}"));
                 if self.tool_index >= self.tool_count {
                     self.tool_index = self.old_tool_index;
                 } else {
@@ -370,6 +376,13 @@ impl Game {
                     mid_y /= n;
                 }
                 self.ducks_right = mid_x > self.mouse_x;
+            }
+            if self.log.is_some() {
+                let dx = self.ducks.chosen().map_or(self.logged_dx, |i| self.ducks.items[i].dx);
+                if dx != self.logged_dx && (-1..=1).contains(&dx) {
+                    self.logged_dx = dx;
+                    self.write_log(["MOVE LEFT", "MOVE STOP", "MOVE RIGHT"][(dx + 1) as usize]);
+                }
             }
             self.move_list(Id::Tools);
             self.move_list(Id::Extras);
@@ -423,10 +436,12 @@ impl Game {
                     *t = t.saturating_sub(1);
                 }
                 let (view, panel) = (self.game_view, self.video.panel_view);
-                for p in 0..4 {
+                for p in 0..if self.quick { 1 } else { 4 } {
                     self.video.plane = p;
-                    self.video.draw_world(&view, &self.world, &self.background, &self.scroll, self.flags[2]);
-                    if self.gore {
+                    if !self.quick {
+                        self.video.draw_world(&view, &self.world, &self.background, &self.scroll, self.flags[2]);
+                    }
+                    if self.option(GORE) {
                         self.draw_sparks();
                     }
                     for id in [Id::Extras, Id::Ducks, Id::Tools, Id::Dropped, Id::Signs] {
@@ -502,11 +517,29 @@ impl Game {
                 self.was_bonus = true;
             }
         }
+        self.host.borrow_mut().in_level = false;
         if self.was_bonus {
             self.level = self.return_level;
             self.level_state = 2;
         }
+        if let Some((name, log)) = self.log.take() {
+            self.host.borrow_mut().write(&name, log.into_bytes());
+        }
         self.level_state == 2
+    }
+
+    /// See `Machine::near`. 0 is at the door, -1 inside
+    fn measure(&self) {
+        let Some(leader) = self.ducks.chosen() else { return };
+        let d = &self.ducks.items[leader];
+        let now = if self.in_bonus {
+            Some(-1)
+        } else {
+            let doors = self.tools.items[..self.tools.count].iter().filter(|t| t.action == 77);
+            doors.map(|t| (t.x - d.x).abs() + (t.y - d.y).abs()).min()
+        };
+        let near = &mut self.host.borrow_mut().near;
+        *near = [*near, now].into_iter().flatten().min();
     }
 
     /// In a bonus level new ducks fall from the sky, and new mines
@@ -533,7 +566,7 @@ impl Game {
         let demo = crate::egg::demo(&mut r);
         self.seed = demo.seed as u16;
         self.level = demo.level as i16;
-        self.level_set = set;
+        self.level_set = if demo.egg_id.is_empty() { set } else { self.find_level_set(&demo.egg_id, &demo.egg_name) };
         self.demo = Some(demo);
         true
     }

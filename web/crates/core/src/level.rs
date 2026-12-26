@@ -1,6 +1,6 @@
 //! Loading a level, and the tools and rules in it.
 use crate::egg::{self, fatal_error};
-use crate::game::{Game, Sound, END};
+use crate::game::{Game, Sound, END, GORE, VOLUME};
 use crate::image::{Image, Solid};
 use crate::things::{Id, List, Shot, Spark, Thing, NONE};
 use crate::video::View;
@@ -17,6 +17,7 @@ impl Game {
             Id::Pointer => &mut self.pointer,
             Id::Signs => &mut self.signs,
             Id::Panel => &mut self.panel,
+            Id::Scene => &mut self.scene,
         }
     }
 
@@ -34,7 +35,9 @@ impl Game {
     }
 
     pub fn load_level(&mut self) {
+        self.freed = false;
         self.extra_sparks = 0;
+        self.log = None;
         self.sound(Sound::Free);
         self.signs = List::new(1);
         self.dropped = List::new(1);
@@ -141,15 +144,16 @@ impl Game {
         let x = if self.world.width > w { 0 } else { (w - self.world.width) >> 1 };
         let y = if self.world.height > h { 0 } else { (h - self.world.height) >> 1 };
         self.game_view = View::new(y, h - y, x, w - x);
-        if self.volume != 0 {
+        if self.levels[VOLUME] != 0 {
             for number in l.ambient {
-                self.sound(Sound::LoadAmbient(number));
+                self.sound(Sound::LoadAmbient(number, self.levels[VOLUME], self.level_set));
             }
         }
     }
 
     /// `free_level()`, as far as it can be noticed
     pub fn free_level(&mut self) {
+        self.freed = true;
         self.flags[0] = false;
         self.flags[3] = false;
         self.sound(Sound::Rate(11000));
@@ -283,6 +287,7 @@ impl Game {
     }
 
     pub fn move_sparks(&mut self) {
+        let gore = self.option(GORE);
         let mut i = 0;
         while i < self.sparks.len() {
             let s = &mut self.sparks[i];
@@ -295,7 +300,7 @@ impl Game {
             }
             let (x, y) = ((s.x >> 3) as i32, (s.y >> 3) as i32);
             if self.world.get(x, y) != 0 {
-                if self.gore {
+                if gore {
                     self.world.set(x, y, s.color);
                 }
                 s.dy = 8;
@@ -896,10 +901,11 @@ impl Game {
                 }
             };
             if let Some(f) = self.sprites.get(number as usize) {
+                let (x, y) = ((t.x - view.x) as i16 as i32, y - view.y);
                 if last_marked {
-                    self.video.draw_outline(f, t.x - view.x, y - view.y, &view);
+                    self.video.draw_outline(f, x, y as i16 as i32, &view);
                 }
-                self.video.draw_frame(f, t.x - view.x, y - view.y, &view, shade);
+                self.video.draw_frame(f, x, y, &view, shade);
             }
             last_marked = marked;
         }
@@ -953,9 +959,17 @@ impl Game {
         self.tool_ids[..self.tool_count as usize].iter().any(|&t| self.has_trait(t, 2))
     }
 
+    pub fn write_log(&mut self, what: &str) {
+        let ticks = self.ticks;
+        if let Some((_, log)) = &mut self.log {
+            *log += &format!("{ticks:05} {what}\r\n");
+        }
+    }
+
     /// Use the chosen tool at this place
     pub fn place_tool(&mut self, x: i32, y: i32) {
         let y = y.max(1);
+        self.write_log(&format!("DROP {x} {y}"));
         let free = self.world.get(x, y) == 0;
         let y = y + 1;
         let near = self.near_thing.and_then(|(id, i)| self.list(id).items.get(i).copied());

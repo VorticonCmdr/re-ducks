@@ -12,6 +12,7 @@ pub enum Id {
     Pointer,
     Signs,
     Panel,
+    Scene,
 }
 
 #[derive(Clone, Copy, Default, Debug)]

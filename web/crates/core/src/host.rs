@@ -8,7 +8,7 @@
 use crate::game::Sound;
 use crate::video::Video;
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -48,11 +48,26 @@ pub struct Machine {
     pub input: Input,
     /// What the page has to play since it looked last
     pub sounds: Vec<Sound>,
+    /// SETTINGS.DAT and the saved games
+    pub files: BTreeMap<String, Vec<u8>>,
+    /// Names of files the game has written since the page looked last
+    pub written: Vec<String>,
+    /// The clock of the computer in seconds
+    pub seconds: u32,
+    /// The player is in a level, not in a menu, a scene or a demo
+    pub in_level: bool,
+    /// For examples/explore.rs: how near the leading duck came to the door of a bonus level
+    pub near: Option<i32>,
 }
 
 pub type Shared = Rc<RefCell<Machine>>;
 
 impl Machine {
+    pub fn write(&mut self, name: &str, data: Vec<u8>) {
+        self.files.insert(name.into(), data);
+        self.written.push(name.into());
+    }
+
     /// The picture stays for whole screen periods that cover the original's delay of 31 - speed
     /// milliseconds. The time a real computer needed for drawing is not counted.
     pub fn publish(&mut self, video: &Video, speed: u8) {

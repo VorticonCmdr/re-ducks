@@ -2,7 +2,7 @@
 mod common;
 use common::{crc, main_egg, trace};
 use ducks_core::egg::{Egg, Eggs, ALL};
-use ducks_core::game::Game;
+use ducks_core::game::{Game, BRIGHTNESS};
 use ducks_core::image::Image;
 use ducks_core::palette::Table;
 use ducks_core::text::draw_big_text;
@@ -10,7 +10,7 @@ use ducks_core::video::View;
 
 fn game(wide: bool) -> Game {
     let mut g = Game::new(Default::default(), Eggs(vec![Egg::new("MAIN.EGG", main_egg()).unwrap()]), wide);
-    g.sound_wanted = false;
+    g.options[0] = 0;
     g
 }
 
@@ -52,7 +52,7 @@ fn text_pages() {
 
 fn draw(name: &str, wide: bool) {
     let mut g = game(wide);
-    g.brightness = 16;
+    g.levels[BRIGHTNESS] = 16;
     let mut big_font = vec![];
     let (mut image, mut strip) = (Image::default(), Image::new(316, 15));
     let mut game_view = View::default();
@@ -80,7 +80,11 @@ fn draw(name: &str, wide: bool) {
         };
         match what {
             "world" if a.len() == 2 => g.world = Image::with_border(a[0], a[1], 1, 1, 10),
-            "part" => assert!(g.load_part(b'M', a[0] as u8, a[1] as u8, a[2], ALL)),
+            "part" => {
+                let mut world = std::mem::take(&mut g.world);
+                assert!(g.load_part(&mut world, b'M', a[0] as u8, a[1] as u8, a[2], ALL));
+                g.world = world;
+            },
             "picture" => {
                 image = g.load_image(b'M', a[0] as u8, 0, true, ALL).unwrap();
                 big_font = g.load_anim(1, b'S', ALL); // the same order as there: both bring colours
@@ -144,9 +148,9 @@ fn draw(name: &str, wide: bool) {
             }
             "fade" => {
                 g.palette.choose(if a[0] != 0 { Table::Tinted } else { Table::Base });
-                g.brightness = a[1] as u8;
-                g.palette.adjust(g.brightness);
-                g.palette.init_flash(g.brightness);
+                g.levels[BRIGHTNESS] = a[1] as u8;
+                g.palette.adjust(g.levels[BRIGHTNESS]);
+                g.palette.init_flash(g.levels[BRIGHTNESS]);
                 g.rng.srand(a[8] as u16);
                 (g.fade, g.fade_dir, g.fade_from) = (a[2], a[3], a[4]);
                 (g.blinking, g.flash_time, g.flashing) = (a[5] != 0, a[6], a[7] != 0);
@@ -163,7 +167,7 @@ fn draw(name: &str, wide: bool) {
                     .collect();
                 result = Some(steps.join("/"));
                 g.palette.choose(Table::Base);
-                g.brightness = 16;
+                g.levels[BRIGHTNESS] = 16;
             }
             _ => panic!("unknown call {what}"),
         }

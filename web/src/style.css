@@ -1,0 +1,26 @@
+:root { color-scheme: dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101418; color: #dfe3e6; font: 16px/1.5 system-ui, sans-serif; }
+[hidden] { display: none !important; }
+#start { box-sizing: border-box; width: min(100%, 36rem); padding: 1.5rem; }
+h1 { margin: 0; font-size: 2.5rem; color: #ffd23e; }
+h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+a { color: #8fc7ff; }
+button { padding: 0.4rem 0.9rem; border: 1px solid #56616b; border-radius: 6px; background: #252c33; color: inherit; font: inherit; cursor: pointer; }
+button:hover { background: #323b44; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #8fc7ff; outline-offset: 2px; }
+button.main { padding: 0.6rem 2rem; border-color: #ffd23e; background: #ffd23e; color: #201a00; font-weight: 600; }
+button.main:hover { background: #ffe07a; }
+#notice, #error { border-left: 4px solid #ff8f6b; padding: 0.5rem 1rem; background: #2a1d19; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0 0 1rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+summary { cursor: pointer; }
+ul { padding: 0; list-style: none; }
+li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+li span { flex: 1; min-width: 12rem; overflow-wrap: anywhere; }
+#stage { position: relative; display: grid; place-items: center; background: #000; }
+/* The old screens were 4:3, whatever the number of pixels */
+#screen { display: block; width: min(100vw, 133.333vh); aspect-ratio: 4 / 3; image-rendering: pixelated; touch-action: none; }
+#pause { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; align-items: center; gap: 1rem; background: #000a; }
+#error { position: fixed; inset: auto 1rem 1rem; }
+#reason { white-space: pre-line; overflow-wrap: anywhere; }

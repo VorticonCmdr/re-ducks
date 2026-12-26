@@ -5,6 +5,7 @@
     .venv/bin/python tools/oracle.py main FLIPS [-wide] [-ppm FLIP FILE] [FLIP:INPUT ...]
 
     .venv/bin/python tools/oracle.py play LEVEL SEED FLIPS [-wide] [FLIP:INPUT ...]
+    .venv/bin/python tools/oracle.py session NAME                # a script of tools/sessions.py
     .venv/bin/python tools/oracle.py traces [-check] [NAME ...]  # all reference traces in web/traces
 
 `play` plays a level with the given input, or random but repeatable input; the first line of its output is that input.
@@ -34,7 +35,11 @@ for line in open(os.path.join(ROOT, "names", "ducks.txt")):
 LIBRARY = {"srand": 0x146C, "rand": 0x147D, "delay": 0x223E}
 LISTS = ("ducks", "extras", "tools", "dropped", "pointer", "signs")
 AX, BX, CX, DX, SP = UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_SP
+SI, DI, BP = UC_X86_REG_SI, UC_X86_REG_DI, UC_X86_REG_BP
 CS, IP, SS, DS, ES, FL = UC_X86_REG_CS, UC_X86_REG_IP, UC_X86_REG_SS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_EFLAGS
+
+
+def ranges(names): return [(F[n], min(x for x in F.values() if x > F[n])) for n in names]
 
 
 class Halt(Exception): pass
@@ -44,8 +49,8 @@ class Machine:
     def __init__(self, on_flip=None, files=None):
         self.on_flip = on_flip; self.error = None; self.why = None; self.stops = set()
         self.keys = [27]; self.motion = [0, 0]; self.down = [0] * 3; self.up = [0] * 3
-        self.sounds = []; self.text = []; self.flips = 0
-        self.files = dict(files or {}); self.open = {}; self.vga = [bytearray(65536) for _ in range(4)]
+        self.sounds = []; self.heard = []; self.text = []; self.flips = 0; self.freed = 0
+        self.files = {n: bytearray(d) for n, d in (files or {}).items()}; self.open = {}; self.written = set(); self.seed = SEED; self.vga = [bytearray(65536) for _ in range(4)]
         self.mask = 1; self.seq = 0; self.dac = bytearray(768); self.at = 0; self.crt = 0; self.status = 0; self.pit = 0
         u = self.u = Uc(UC_ARCH_X86, UC_MODE_16); u.mem_map(0, 0x110000)
         d = bytearray(open(os.path.join(ROOT, "build", "ducks.bin"), "rb").read())
@@ -65,9 +70,14 @@ class Machine:
         u.hook_add(UC_HOOK_INSN, self.guard(self.port_in), aux1=UC_X86_INS_IN)
         u.hook_add(UC_HOOK_INSN, self.guard(self.port_out), aux1=UC_X86_INS_OUT)
         self.hook(LIBRARY["delay"], lambda: self.ret(0))                    # delay
-        self.hook(F["random_seed"], lambda: self.ret(SEED))
+        self.hook(F["random_seed"], lambda: self.ret(self.seed))
         self.hook(F["flip_page"], self.flip)
-        self.hook(F["play_sample"], lambda: self.sounds.append((self.arg(0), self.arg(1))))
+        hear = self.heard.append; ONE = lambda i: self.arg(i) & 255
+        self.hook(F["play_sample"], lambda: (self.sounds.append((self.arg(0), self.arg(1))), hear("%d:%d" % self.sounds[-1])))
+        self.hook(F["loop_sample"], lambda: hear("L%d:%d:%d" % (self.arg(0), self.arg(1), ONE(2))))
+        self.hook(F["load_ambient"], lambda: hear("A%d:%d" % (self.arg(0), self.arg(1))))
+        self.hook(F["set_sampling_rate"], lambda: hear("H%d" % self.arg(0)))
+        for f, x in ("stop_loop", "S"), ("free_samples", "F"), ("play_ambient", "W"): self.hook(F[f], lambda x=x: hear(x))
         self.hook(F["fatal_error"], self.fatal)
         u.hook_add(UC_HOOK_CODE, lambda *a: self.stop("return"), begin=STOP, end=STOP)
 
@@ -106,9 +116,9 @@ class Machine:
     # -- running
     def go(self, limit=0):
         self.why = None
-        self.u.emu_start(self.r(CS) * 16 + self.r(IP), 0x10FFFF, timeout=90 * 10**6, count=limit)
+        self.u.emu_start(self.r(CS) * 16 + self.r(IP), 0x10FFFF, timeout=900 * 10**6, count=limit)
         if self.error: raise self.error
-        if not self.why: raise Halt("no end after 90 seconds, at %04x:%04x" % (self.r(CS) - BASE, self.r(IP)))
+        if not self.why: raise Halt("no end after 15 minutes, at %04x:%04x" % (self.r(CS) - BASE, self.r(IP)))
         return self.why
 
     def run_to(self, name):
@@ -120,15 +130,34 @@ class Machine:
         a = BASE * 16 + F[name]; h = self.u.hook_add(UC_HOOK_CODE, hit, begin=a, end=a)
         why = self.go(); self.u.hook_del(h); assert why == name, why
 
+    def watch(self, ranges, f):
+        """Calls f(address, size) for blocks of code that are executed"""
+        base = BASE * 16; inside = bytearray(0x20000)
+        for a, b in ranges: inside[a:b] = b"\1" * (b - a)
+
+        def new(u, tb, before, _):                                                   # once for each pair of blocks, so it costs nothing
+            at = tb.pc - base
+            if 0 <= at < 0x20000 and inside[at]: f(at, tb.size)
+        self.u.hook_add(UC_HOOK_EDGE_GENERATED, new)
+        self.u.ctl_flush_tb()                                                       # hooks do not see what was translated before
+
+    def watch_lists(self):
+        """Notes when the lists of a level are freed, after which their memory is used for other things"""
+        a = BASE * 16 + F["free_level"]; b = BASE * 16 + F["load_level"]
+        self.u.hook_add(UC_HOOK_CODE, lambda *_: setattr(self, "freed", 1), begin=a, end=a)
+        self.u.hook_add(UC_HOOK_CODE, lambda *_: setattr(self, "freed", 0), begin=b, end=b)
+
     def call(self, name, *args):
-        """Call a function of the game and wait for it. Returns ax"""
-        sp = self.r(SP)
+        """Call a function of the game and wait for it. Returns ax. Then the program can go on where it was."""
+        sp = self.r(SP); old = [(x, self.r(x)) for x in (CS, IP, DS, ES, BX, CX, SI, DI, BP)]
         ip, cs = 0, STOP >> 4
         frame, off = (0x4CA, F[name] - 0x4CA0) if name in F else (0, LIBRARY[name])
         self.u.mem_write(self.r(SS) * 16 + sp - 4 - 2 * len(args), struct.pack("<HH%dH" % len(args), ip, cs, *[a & 0xFFFF for a in args]))
         self.w(SP, sp - 4 - 2 * len(args)); self.w(CS, BASE + frame); self.w(IP, off); self.w(DS, DG)
         why = self.go(); assert why == "return", why
-        self.w(SP, sp); return self.r(AX)
+        self.w(SP, sp)
+        for x in old: self.w(*x)
+        return self.r(AX)
 
     # -- variables
     def get(self, name, fmt="h", off=0):
@@ -161,7 +190,7 @@ class Machine:
     def flip(self):
         self.flips += 1
         if self.on_flip: self.on_flip(self)
-        self.sounds.clear()
+        self.sounds.clear(); self.heard.clear()
 
     # -- ports
     def port_in(self, port, size, _):
@@ -232,24 +261,26 @@ class Machine:
         elif ah == 0x40:
             d = self.mem(p, cx)
             if bx in self.open:
-                f = self.open[bx]; self.files[f[0]][f[1]:f[1] + cx] = d; f[1] += cx
+                f = self.open[bx]; self.written.add(f[0]); self.files[f[0]][f[1]:f[1] + cx if cx else None] = d; f[1] += cx     # no bytes: the file ends here
             else: self.text.append(d.decode("cp437"))
             self.w(AX, cx)
         elif ah == 0x42:
             f = self.open[bx]; o = struct.unpack("<l", struct.pack("<HH", dx, cx))[0]
             f[1] = o + (0, f[1], len(self.files[f[0]]))[al]; self.w(AX, f[1]); self.w(DX, f[1] >> 16)
-        elif ah == 0x43: self.w(CX, 0x20)
+        elif ah == 0x43:
+            if al == 0 and self.cstr(p).upper() not in self.files: self.w(AX, 2); self.carry(1)
+            else: self.w(CX, 0x20)
         elif ah == 0x2A: self.w(CX, 2000); self.w(DX, 0x0101)
         elif ah == 0x2C: self.w(CX, 0); self.w(DX, 0)
         elif ah == 0x4C: self.stop("exit")
         else: raise Halt("int 21 %x" % ah)
 
 
-def start(on_flip=None, wide=0, settings=True):
+def start(on_flip=None, wide=0, settings=True, more={}):
     """The game after start-up, on its graphics screen, before the first title"""
     g = os.path.join(ROOT, "game"); files = {"EGGS\\MAIN.EGG": open(os.path.join(g, "Eggs", "Main.egg"), "rb").read()}
     if settings: files["SETTINGS.DAT"] = open(os.path.join(g, "SETTINGS.DAT"), "rb").read()
-    m = Machine(None, files); m.run_to("show_banner")
+    files.update(more); m = Machine(None, files); m.run_to("show_banner")
     if wide: m.call("init_screen", 1)
     m.on_flip = on_flip; m.flips = 0; return m
 
@@ -259,12 +290,65 @@ def state(m):
     w, h, px = m.page(); g = m.get
     s = "%d %d r%08x s%d l%d t%d d%d v%d,%d m%d,%d c%08x p%08x" % (
         m.flips, g("ticks"), struct.unpack("<L", m.mem(DG * 16 + 0x3006, 4))[0], g("score"), g("lives"), g("time_left"), g("ducks_left"),
-        *g("game_view", "ll", 12), g("mouse_x", "l"), g("mouse_y", "l"), zlib.crc32(bytes(m.dac)), zlib.crc32(px))
+        *g("game_view", "ll", 12), g("mouse_x", "l"), g("mouse_y", "l"), seen(m, "page_drawn") if m.freed else zlib.crc32(bytes(m.dac)), zlib.crc32(px))
     s += " a" + ",".join("%d:%d" % x for x in m.sounds)
     for n in LISTS:
+        if m.freed and n != "pointer": continue
         cur, t = m.things(n); s += " %s@%d" % (n[0] if n != "dropped" else "D", cur)
         for x in t: s += "[" + ",".join(map(str, x)) + "]"
     return s
+
+
+def seen(m, which):
+    """A checksum of the picture as red, green, blue: in the scenes some unused colours are undefined"""
+    px = m.page(which)[2]; out = bytearray(3 * len(px))
+    for i in range(3): out[i::3] = px.translate(bytes(m.dac[i::3]))
+    return zlib.crc32(out)
+
+
+def session_state(m):
+    """Outside the levels: what is drawn, what is visible, and the variables of the whole game"""
+    g = m.get
+    s = "%d r%08x s%d l%d L%d i%d%d%d f%d,%d m%d,%d o%s P%08x V%08x a%s p%s" % (
+        m.flips, struct.unpack("<L", m.mem(DG * 16 + 0x3006, 4))[0], g("score"), g("lives"), g("level"),
+        g("playing"), g("in_bonus"), g("was_bonus"), g("fade"), g("fade_dir", "b"), g("mouse_x", "l"), g("mouse_y", "l"),
+        "".join("%d" % g("options", off=2 * i) for i in range(6)) + "".join("%d" % g("buttons", off=2 * i) for i in range(3))
+        + ",".join(map(str, g("levels", "3B"))),
+        seen(m, "page_drawn"), seen(m, "page_shown"), ",".join(m.heard), str(m.things("pointer")).replace(" ", ""))
+    return s
+
+
+def more_file(x):
+    """F=NAME=PARTS: the parts are bytes in hexadecimal, or the name of a block of Main.egg"""
+    import egg
+    d = open(os.path.join(ROOT, "game", "Eggs", "Main.egg"), "rb").read(); blocks = {"%s%d" % (k, n): d[a:b] for k, n, a, b in egg.index(d)}
+    _, name, parts = x.split("="); return name, b"".join(blocks[p] if p in blocks else bytes.fromhex(p) for p in parts.split("+"))
+
+
+def play_session(script, flips, wide=0, watch=None):
+    """main() from the first title on. The last line has the files the game has written."""
+    lines = []; plan = {}
+    for x in script: n, what = x.split(":"); plan.setdefault(int(n), []).append(what)
+
+    def word(m, n):
+        off, seg = m.get("cheat_words", "HH"); off, seg = struct.unpack("<HH", m.mem(seg * 16 + off + 4 * n, 4)); return m.cstr(seg * 16 + off)
+
+    def flip(m):
+        lines.append(session_state(m))
+        for what in plan.get(m.flips, ()):
+            if what[0] == "C": m.keys += [ord(c) for c in word(m, int(what[1:]))]        # type the word of a cheat
+            else: feed(m, what)
+        if m.flips == flips: m.stop("enough")
+    start_with = plan.get(0, ()); m = start(None, wide, "S" not in start_with, dict(more_file(x) for x in start_with if x[0] == "F"))
+    m.set("sound_on_card", "N" not in start_with); m.seed = next((int(x[2:]) for x in start_with if x[0] == "T"), SEED)
+    for what in start_with:
+        if what[0] in "oc": m.set({"o": "options", "c": "cheats"}[what[0]], int(what[3]), off=2 * int(what[1]))
+        if what == "H":                                                                 # an empty list of scores: everyone gets in
+            for i in range(10): m.set("scores", 0, "H", off=8 * i + 4)
+    if watch: m.watch(*watch)
+    m.on_flip = flip; m.flips = 0; why = m.go()
+    lines.append(why + "".join(" %s:%08x" % (n, zlib.crc32(bytes(d))) for n, d in sorted(m.files.items()) if n in m.written))
+    return m, lines
 
 
 def play_demo(n, wide=0, extra=None):
@@ -313,7 +397,7 @@ def random_input(level, seed, flips):
     return script
 
 
-def play(level, seed, flips, wide=0, script=None):
+def play(level, seed, flips, wide=0, script=None, watch=None):
     script = script or random_input(level, seed, flips); plan = {}; lines = ["# " + " ".join(script)]
     for x in script: n, what = x.split(":"); plan.setdefault(int(n), []).append(what)
 
@@ -321,8 +405,13 @@ def play(level, seed, flips, wide=0, script=None):
         lines.append(state(m))
         for what in plan.get(m.flips, ()): feed(m, what)
         if m.flips == flips: m.stop("enough")
-    m = start(None, wide)
+    m = start(None, wide); m.watch_lists()
     for name, v in (("level", level), ("lives", 5), ("score", 0), ("in_bonus", 0), ("return_level", 0), ("seed", seed)): m.set(name, v)
+    for what in plan.get(0, ()):                                                 # see replay.rs
+        if what == "B": m.set("in_bonus", 1)
+        elif what == "R": m.set("return_level", level)
+        else: m.set({"o": "options", "c": "cheats"}[what[0]], int(what[3]), off=2 * int(what[1]))
+    if watch: m.watch(*watch)
     m.set("smooth", 2, "B"); m.call("srand", seed); m.call("load_level"); m.on_flip = flip; m.flips = 0
     try: m.call("play_level", 0)
     except AssertionError:
@@ -365,6 +454,9 @@ def traces(check, names):
 
 def main(a):
     if a[:1] == ["traces"]: sys.exit(traces("-check" in a, [x for x in a[1:] if x != "-check"]) != 0)
+    if a[0] == "session":
+        import sessions
+        print("\n".join(play_session(*sessions.ALL[a[1]])[1])); return
     a = list(a); shot = None; wide = "-wide" in a
     if wide: a.remove("-wide")
     if "-ppm" in a: i = a.index("-ppm"); shot = int(a[i + 1]), a[i + 2]; del a[i:i + 3]

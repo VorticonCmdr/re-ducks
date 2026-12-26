@@ -4,10 +4,13 @@ use common::{main_egg, trace};
 use ducks_core::egg::{Egg, Eggs};
 use ducks_core::game::Game;
 use ducks_core::host::Shared;
-use ducks_core::trace::Trace;
+use ducks_core::replay;
+use ducks_core::trace::{crc32, Trace};
 use ducks_core::Runner;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
 
 fn eggs() -> Eggs {
     Eggs(vec![Egg::new("MAIN.EGG", main_egg()).unwrap()])
@@ -60,45 +63,43 @@ demos! {
 /// `play()` in tools/oracle.py: a level with random input, which stands in the first line of the trace
 fn play(name: &str, level: i16, seed: u16, wide: bool) {
     let mut original = trace(name);
-    let mut script: Vec<(usize, String)> = original.remove(0)[2..]
-        .split_whitespace()
-        .map(|x| x.split_once(':').map(|(n, what)| (n.parse().unwrap(), what.to_string())).unwrap())
-        .collect();
-    script.sort_by_key(|x| x.0);
-    let lines = Rc::new(RefCell::new(Trace::default()));
-    let mut runner = Runner::new(|host: Shared| {
-        let lines = lines.clone();
-        async move {
-            let mut g = Game::new(host, eggs(), wide);
-            (g.level, g.lives, g.smooth, g.seed) = (level, 5, 2, seed);
-            g.rng.srand(seed);
-            g.load_level();
-            g.trace = Some(lines);
-            g.play_level().await;
+    let script = original.remove(0);
+    let ours = Rc::new(RefCell::new(Trace::default()));
+    replay::play(eggs(), level, seed, original.len(), wide, replay::parse(&script[2..]), Some(ours.clone()));
+    compare(name, &ours.borrow().lines, &original);
+}
+
+/// The runs that tools/explore.py chose: all levels, as many places in the code as possible.
+/// The original's states are stored as checksums; `explore.py show` writes them out.
+#[test]
+fn levels() {
+    let lines = trace(&std::env::var("LEVELS").unwrap_or("levels".into()));
+    let failed = Mutex::new(vec![]);
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+            s.spawn(|| loop {
+                let Some([input, sums]) = lines.chunks_exact(2).nth(next.fetch_add(1, Relaxed)) else { break };
+                let p: Vec<&str> = input.splitn(5, ' ').collect();
+                let sums: Vec<&str> = sums.split(' ').collect();
+                let ours = Rc::new(RefCell::new(Trace::default()));
+                let script = replay::parse(p[4]);
+                let (level, seed, flips) = (p[0].parse().unwrap(), p[1].parse().unwrap(), p[2].parse().unwrap());
+                replay::play(eggs(), level, seed, flips, p[3] == "wide", script, Some(ours.clone()));
+                let ours = &ours.borrow().lines;
+                let same = ours.iter().zip(&sums).take_while(|(a, b)| format!("{:08x}", crc32(a.as_bytes())) == **b).count();
+                if same < sums.len() || ours.len() != sums.len() {
+                    let line = ours.get(same).map_or("", |x| x);
+                    failed.lock().unwrap().push(format!(
+                        "level {level}, seed {seed}, {}: flip {} of {} (we have {})\n  {line}\n  {}",
+                        p[3], same + 1, sums.len(), ours.len(), &input[..input.len().min(300)]
+                    ));
+                }
+            });
         }
     });
-    let mut script = script.into_iter().peekable();
-    for n in 1..=original.len() {
-        if !runner.frame() {
-            break;
-        }
-        let input = &mut runner.machine.borrow_mut().input;
-        while let Some((_, what)) = script.next_if(|x| x.0 == n) {
-            let number = |s: &str| s.parse::<i32>().unwrap();
-            match what.as_bytes()[0] {
-                b'd' => {
-                    let (x, y) = what[1..].split_once(',').unwrap();
-                    input.dx += number(x);
-                    input.dy += number(y);
-                }
-                b'p' => input.pressed[number(&what[1..]) as usize] = true,
-                b'r' => input.released[number(&what[1..]) as usize] = true,
-                _ => input.keys.push_back(number(&what) as u16),
-            }
-        }
-    }
-    let ours = &lines.borrow().lines;
-    compare(name, ours, &original);
+    let failed = failed.into_inner().unwrap();
+    assert!(failed.is_empty(), "{} of {} runs differ\n{}", failed.len(), lines.len() / 2, failed.join("\n"));
 }
 
 macro_rules! plays {
@@ -118,4 +119,16 @@ fn win1() {
 #[test]
 fn win1wide() {
     play("win1wide", 1, 5, true);
+}
+
+/// `RUN="level seed flips narrow script" cargo test print -- --nocapture` shows a game as the port plays it.
+#[test]
+fn print() {
+    if let Ok(run) = std::env::var("RUN") {
+        let p: Vec<&str> = run.splitn(5, ' ').collect();
+        let ours = Rc::new(RefCell::new(Trace::default()));
+        let (level, seed, flips) = (p[0].parse().unwrap(), p[1].parse().unwrap(), p[2].parse().unwrap());
+        replay::play(eggs(), level, seed, flips, p[3] == "wide", replay::parse(p[4]), Some(ours.clone()));
+        ours.borrow().lines.iter().for_each(|l| println!("{l}"));
+    }
 }

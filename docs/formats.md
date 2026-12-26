@@ -165,7 +165,7 @@ Text. The lines after `[EGGS]` are paths of EGG files, the primary one first. Wi
 
 Old files have no "!", no mouse buttons and no brightness; the game converts them.
 
-## GAME-1.SG to GAME-5.SG
+## GAME1.SG to GAME5.SG
 
     "Ducks Saved Game v1.2", byte 0       plain text; without a "2" there is no last byte
     string name of the saved game

@@ -4,7 +4,8 @@ use crate::egg::{Frame, Picture};
 /// `rows[y][x]` of the original. A border can lie left, right and above, and below it `extra` rows
 /// that are all the same as the last one.
 ///
-/// Outside of that the original touches foreign memory. Here such writes do nothing, and reads give 0.
+/// Outside of that the original touches other parts of its memory. Such writes do nothing here.
+/// Reads give 0, except for pictures with a border: see `outside()`.
 #[derive(Default, Clone)]
 pub struct Image {
     pub width: i32,
@@ -34,7 +35,51 @@ impl Image {
     }
 
     pub fn get(&self, x: i32, y: i32) -> u8 {
-        self.at(x, y).map_or(0, |i| self.data[i])
+        self.at(x, y).map_or_else(|| self.outside(x, y), |i| self.data[i])
+    }
+
+    /// What the original finds beside and above the world, where ducks at the edge do look.
+    ///
+    /// Each row is a memory block of its own, one behind the other: a header of 4 bytes (size of the
+    /// block and segment of the one before, both in units of 16 bytes), the row, and an unused rest.
+    fn outside(&self, x: i32, y: i32) -> u8 {
+        if self.border_x == 0 || y >= self.height + self.extra {
+            return 0;
+        }
+        if y < -self.border_y {
+            return match y + self.border_y {
+                // The row before the first is the header of the block with the row addresses. Read as an
+                // address it leads into the last row of the picture.
+                -1 => {
+                    let size = ((self.height + self.border_y + self.extra) * 4 + 4 + 15) >> 4;
+                    self.get(x + size - 4 - self.border_x, self.height - 1)
+                }
+                // Further up the 16 bits of the address wrap around, and an address is taken from free
+                // memory 64 KB higher. Nearly always it is 0, the PC's table of interrupts, whose content differs
+                // from computer to computer. This is the one of tools/oracle.py: F100:00nn, but for those
+                // the program has set.
+                -2 | -3 => (matches!(x & 3, 0 | 3) || matches!(x, 2 | 9 | 10 | 141 | 142 | 208..252)) as u8,
+                _ => 0,
+            };
+        }
+        let size = (self.width + 2 * self.border_x + 4 + 15) & !15;
+        let at = x + self.border_x + 4;
+        match at.rem_euclid(size) {
+            // the size is small, a segment has no byte that is 0 (nearly always)
+            1 => 0,
+            0 | 2 | 3 => 1,
+            n => {
+                let (x, y) = (n - 4 - self.border_x, y.min(self.height - 1) + at.div_euclid(size));
+                if y == self.height {
+                    // the row addresses themselves: 5, 0, and a segment
+                    ((n - 4) % 4 != 1) as u8
+                } else if x < self.width + self.border_x && y < self.height {
+                    self.at(x, y).map_or(0, |i| self.data[i])
+                } else {
+                    0
+                }
+            }
+        }
     }
 
     pub fn set(&mut self, x: i32, y: i32, color: u8) {
