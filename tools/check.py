@@ -170,7 +170,10 @@ def check(mods, verbose=False, show=None):
     for pn, pr in progs.items():
         used = {}
         for (n, priv), bases in ((k, v) for k, v in pr.seen.items() if len(k) == 2):
-            if priv: continue            # a module's own data: settled at the link
+            if priv:                     # a module's own data: every use must agree on where it starts
+                if len(bases) > 1: places += 1; print("ADR %s: %s of %s starts at %s" % (pn, n, priv, {"%04x" % b: u[:4] for b, u in bases.items()}))
+                elif verbose: print("%s of %s starts at %04x" % (n, priv, next(iter(bases))))
+                continue
             names += 1
             if len(bases) > 1: places += 1; print("ADR %s: %s stands for %s" % (pn, n, {"%04x" % b: u[:4] for b, u in bases.items()})); continue
             base = next(iter(bases)); c = plain(n)

@@ -43,7 +43,7 @@ explicit initialiser, or are static with one; the pilot will show which.
 
 - No module was compiled with `-O`: jumps to the next instruction and unreachable jumps
   after `jmp` are in all five.
-- One `interrupt` function: 1589c, the Sound Blaster IRQ handler.
+- One `interrupt` function, `sb_handler`: 1589c, the Sound Blaster IRQ handler.
 - Never called directly: 05761, 057a1, 0638f, 06c29, 144cd, 144d7, 14883, 1599a, 159d9 and
   1589c. Some are reached through a function pointer (6 places store one), 144d7 looks
   like `main`; the others are probably dead code. They are in the file, so they must be in

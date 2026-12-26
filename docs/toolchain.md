@@ -30,4 +30,4 @@ Run `T:\TEST\TEST.BAT` to test the install; results go to `TEST\TEST.LOG`.
 - `Ducks.exe`: contains many 80186/286 instructions, built with `-ml -2 -G`.
 - `PickEggs.exe`: `-ml -K -G` as C++, linked with TLINK 7.00. Reproduces the shipped file.
 - `Ducks.exe` was packed with DIET after linking.
-- The Ducks main file is C++, the Sound Blaster module is C; the other two are not established.
+- The Ducks main file is C++, the Sound Blaster module is C; the other two give the same bytes either way.

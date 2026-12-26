@@ -78,10 +78,15 @@ until last, and it was still open after all code and data matched.
 built with `-G` too, and its main file is C++. See [docs/patterns.md](docs/patterns.md).
 Whether debug options (`-v`, `-y`) were used stays unknown; they are not needed.
 
-### 3. The three small Ducks modules
+### 3. The three small Ducks modules (done 2026-12-26)
 XMS, sound front end, Sound Blaster. They fix the flags and the hardware idioms.
 
 **Done when** all three match completely, addresses and data included.
+
+**Result:** 58 functions, 5,576 bytes, and all their data. A trial link with a small `main`
+gives the original code, apart from the addresses the linker fills in. The Sound Blaster
+module is C; XMS and sound effects give the same bytes as C and as C++, kept as C. The mixer looks like SMIX by Ethan Brodsky
+(recognised from memory, not compared with its source).
 
 ### 4. Main game
 One file means order matters: a backward call is 4 bytes (`push cs; call`), an external one
