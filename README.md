@@ -19,10 +19,12 @@ The game, the compiler and everything generated from them are not in the reposit
     .venv/bin/python tools/check.py -v sb       # compare with the original
     .venv/bin/python tools/check.py -d dsp_read sb      # one function side by side
 
+    .venv/bin/python tools/build.py -all        # compile everything
     .venv/bin/python tools/link.py pickeggs     # link, compare the whole EXE
+    .venv/bin/python tools/link.py ducks        # link, compare, pack, compare
 
-`PickEggs.exe` is done: the build is identical to the shipped file. All
-functions and data of `Ducks.exe` match as well; linking and packing it are still open.
+Both programs are done: `link.py pickeggs` and `link.py ducks` give files identical to the shipped
+`PickEggs.exe` and `Ducks.exe` (Ducks is packed with DIET 1.45f after linking).
 Source shapes and flags learned so far are in [docs/patterns.md](docs/patterns.md).
 
 Helpers: `tools/try.py FILE` compiles a small test and lists its code, `tools/lift.py` drafts C from

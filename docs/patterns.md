@@ -100,3 +100,8 @@ Local variables:
 
 `TLINK 7.00`, no options: `C0L+PICKEGGS,PICKEGGS,PICKEGGS,CL`. Gives the shipped file exactly,
 header stamp and relocation order included.
+
+Ducks: `C0L+DUCKS+SOUND+SB+XMS+BLASTER`, libraries `EMU+MATHL+CL`, also without options.
+
+- The segment word of a far call shows the module border: the same address through another
+  segment means another source file. That is how `blaster.c` was found.

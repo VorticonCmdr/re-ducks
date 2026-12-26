@@ -50,7 +50,7 @@ and do not reconstruct it. For scale, Scorched was 862 functions and 244,881 byt
 
 ### 0. Set up (done 2026-12-26)
 - `git init`; ignore `game/`, `private/`, `toolchain/`.
-- `tools/unpack.py`: unpack Ducks at two load addresses and derive the relocations (711 found so far).
+- `tools/unpack.py`: unpack Ducks at two load addresses and derive the relocations (707).
   Write an unpacked EXE and check that it runs. This is the reference for Ducks.
 - Port `omf.py`, `exe.py`, `cmpfn.py`, `rebuild.py`, `diag.py`, `addresses.py`, `layout.py`
   from Scorched: TC++ 3.0, two programs, `rel16` calls checked by target.
@@ -104,11 +104,15 @@ for each one not yet written. Calls then have the right form from day one.
 
 **Result:** 194 functions, 63,880 bytes, and 10,348 bytes of data, in `src/ducks.cpp`
 (C++, `-ml -2 -G -K`, no `-O`). With the small modules: 276 of 276 functions of both programs.
-Not proven yet: linking, packing, and running the result. Names are ours.
+Names are ours.
 
-### 5. Link and pack
+### 5. Link and pack (done 2026-12-26)
 - Link Ducks and compare with the unpacked reference: code, data, relocations, stack size.
 - Pack with DIET and compare with the shipped `Ducks.exe`.
+
+**Result:** identical, 63,362 bytes. TLINK 7.00 without options, then DIET 1.45f without options.
+Link order `DUCKS SOUND SB XMS BLASTER`, libraries `EMU MATHL CL`. The link showed that the
+BLASTER settings are a source file of their own.
 
 ### 6. Prove and document
 - Clean rebuild of both programs from an empty folder with one command; compare hashes.
@@ -120,7 +124,7 @@ Not proven yet: linking, packing, and running the result. Names are ours.
 | Risk | What we do |
 |---|---|
 | The main file may be too big for `TCC` in DOSBox | Tested: 65 KB of generated code compiles in 4 s |
-| DIET version and options unknown, and we may not have the packer | `unp4-src/diet.exe` still has to be identified. Without it the goal is the unpacked image |
+| DIET version and options unknown | Solved: `unp4-src/diet.exe` is 1.45f; default options give the shipped file |
 | Unpacking loses the original EXE header of Ducks (linker stamp, relocation order) | Header fields are proven only by packing, or by analogy with PickEggs |
 | Original inline assembly has several spellings with the same bytes | Accept any that matches and mark it |
 | `emu2` cannot run `TCC` or TLINK 7.00 | DOSBox bridge, batch compiles |

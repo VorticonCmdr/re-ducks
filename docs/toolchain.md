@@ -7,6 +7,7 @@ tools that built `game/Ducks.exe` and `game/PickEggs.exe`.
 |---|---|---|
 | `TC3/` | Complete Turbo C++ 3.0 (`TCC`, `TC` IDE, `TLINK` 5.0, headers, libraries, BGI, docs, examples) | `private/Borland Turbo C++ 3.0 (3.5)` |
 | `TLINK7/` | `TLINK` 7.00 with `RTM.EXE` and `DPMI16BI.OVL` | `../scorched/toolchain/dos/BC45/BIN` |
+| `DIET/` | DIET 1.45f, the packer of `Ducks.exe` | `../unp4-src/diet.exe` |
 | `TEST/` | Smoke test: compile, link with both linkers, run | written for this project |
 
 ## Use
@@ -29,5 +30,6 @@ Run `T:\TEST\TEST.BAT` to test the install; results go to `TEST\TEST.LOG`.
 - Memory model: large (`-ml`), both programs.
 - `Ducks.exe`: contains many 80186/286 instructions, built with `-ml -2 -G`.
 - `PickEggs.exe`: `-ml -K -G` as C++, linked with TLINK 7.00. Reproduces the shipped file.
-- `Ducks.exe` was packed with DIET after linking.
+- `Ducks.exe`: linked with TLINK 7.00 (`EMU+MATHL+CL`, no options), then packed with DIET 1.45f
+  (no options). Reproduces the shipped file.
 - The Ducks main file is C++, the Sound Blaster module is C; the other two give the same bytes either way.

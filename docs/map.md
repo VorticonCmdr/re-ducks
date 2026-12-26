@@ -3,7 +3,7 @@
 All addresses are offsets into the load image (segments counted from 0), as in `build/`.
 Measured with `tools/`; the segment borders are exact, the purposes are first readings.
 
-## Ducks.exe, unpacked (0x1c86a bytes, entry 0:0, stack 1c72:0080)
+## Ducks.exe, unpacked (0x1ba9c bytes, entry 0:0, stack 1c72:0080)
 
 | Image | Frame | What | Source |
 |---|---|---|---|
@@ -11,7 +11,8 @@ Measured with `tools/`; the segment borders are exact, the purposes are first re
 | 04ca0-14628 | 04ca | Main game, 194 functions, 63,880 bytes | `src/ducks.cpp` |
 | 14628-149ea | 1462 | Sound front end, 10 functions, 962 bytes | `src/sound.c` |
 | 149ea-159ae | 149e | Sound Blaster, 38 functions, 4,036 bytes | `src/sb.c` |
-| 159ae-15bef | 159a | XMS memory, 10 functions, 577 bytes, one padding byte after it | `src/xms.c` |
+| 159ae-15a49 | 159a | XMS memory, 8 functions, 155 bytes | `src/xms.c` |
+| 15a49-15bef | 15a4 | BLASTER settings, 2 functions, 422 bytes, one padding byte after it | `src/blaster.c` |
 | 15bf0-18938 | 15bf, 1837 | 8087 emulator | library |
 | 18940-18950 | 1894 | `far` variables of the main game: two pointers to text tables at 0 and 4 | `src/ducks.cpp` |
 | 18950- | 1895 | DGROUP | |
@@ -23,7 +24,7 @@ The far segment holds the menu texts (150 lines) and the extended texts (152 lin
 | Offset | What |
 |---|---|
 | 0000-0093 | Borland's startup data |
-| 0094-2b98 | Initialised data of the four game modules, in link order |
+| 0094-2b98 | Initialised data of the five game modules, in link order |
 | 2b9a-314c | Library data |
 | 314c-3dc4 | Uninitialised data (cleared at start) |
 | 3dc4- | Stack |
