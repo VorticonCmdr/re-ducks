@@ -141,7 +141,7 @@ struct Menu {
 
 struct Score {
     char *name;
-    int score;
+    unsigned score;
     int game;
 };
 

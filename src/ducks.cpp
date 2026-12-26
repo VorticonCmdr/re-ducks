@@ -20,7 +20,7 @@ char text_lines = 0;
 char text_column = 0;
 char text2_lines = 0;
 char text2_column = 0;
-int *frames[112] = {NULL};
+unsigned *frames[112] = {NULL};
 char reach[111] = {0};
 char fall_kind[111] = {0};
 char tool_name[111] = {0};
@@ -153,8 +153,8 @@ int in_bonus = 0;
 int was_bonus = 0;
 char homes = 0;
 int time_unit = 0;
-int time_left = 0;
-int fuse = 0;
+unsigned time_left = 0;
+unsigned fuse = 0;
 unsigned ducks_left = 0;
 int no_control = 0;
 int no_drops = 0;
@@ -174,17 +174,17 @@ int level = 0;
 int lives = 0;
 int score = 0;
 char demo_count = 0;
-int seed = 0;
+unsigned seed = 0;
 Step *demo_tools = NULL;
 Drop *demo_drops = NULL;
 Step *demo_moves = NULL;
 unsigned demo_tool_count = 0;
 unsigned demo_drop_count = 0;
-int demo_move_count = 0;
-int demo_move = 0;
+unsigned demo_move_count = 0;
+unsigned demo_move = 0;
 char box_colors[2][2] = {{0x50, 0x59}, {0x5c, 0x5d}};
 int game_id = 0;
-int last_game_id = 0;
+unsigned last_game_id = 0;
 Score scores[10] = {0};
 int graphics_on = 0;
 Egg *eggs = NULL;
@@ -722,7 +722,7 @@ void draw_world(unsigned left, unsigned top)
     int color;
 
     base = (left >> 1) + back_x;
-    skip = (screen_width - game_view.right) >> 2;
+    skip = (screen_width - game_view.width) >> 2;
     line = game_view.top;
     w = wave_start;
     if (flags[2])
@@ -739,7 +739,7 @@ void draw_world(unsigned left, unsigned top)
             shift = base + wave[w];
             w += wave_speed;
         }
-        for (x = plane; x < game_view.right; x += 4) {
+        for (x = plane; x < game_view.width; x += 4) {
             color = world.rows[row][left + x];
             *to = color ? color : background.rows[back][(x + shift) & back_mask_x];
             to++;
@@ -3096,7 +3096,7 @@ void show_notices()
     use_colors(base_palette);
 }
 
-void show_picture(char kind, char number, int time, int set)
+void show_picture(char kind, int number, int time, int set)
 {
     Image image;
     char own[768];
@@ -3726,67 +3726,2591 @@ void draw_counter(int n, int digits, int x, int y)
     }
 }
 
-STUB(sub_0d7ee)
-STUB(sub_0e8ad)
-STUB(sub_0e8c3)
-STUB(sub_0e8ed)
-STUB(sub_0e9e9)
-STUB(sub_0ea12)
-STUB(sub_0ea36)
-STUB(sub_0ea5e)
-STUB(sub_0ea86)
-STUB(sub_0eaae)
-STUB(sub_0ead6)
-STUB(sub_0eb04)
-STUB(sub_0ec46)
-STUB(sub_0f55c)
-STUB(sub_0f5b1)
-STUB(sub_0f717)
-STUB(sub_0f825)
-STUB(sub_0f8bd)
-STUB(sub_0f913)
-STUB(sub_0f9fd)
-STUB(sub_0fc01)
-STUB(sub_0fc8b)
-STUB(sub_100a7)
-STUB(sub_100f4)
-STUB(sub_102d7)
-STUB(sub_103e2)
-STUB(sub_1081c)
-STUB(sub_1089b)
-STUB(sub_10abc)
-STUB(sub_10ba4)
-STUB(sub_10c06)
-STUB(sub_11013)
-STUB(sub_1102a)
-STUB(sub_11547)
-STUB(sub_1157a)
-STUB(sub_11657)
-STUB(sub_11bee)
-STUB(sub_11c75)
-STUB(sub_11d1b)
-STUB(sub_11d54)
-STUB(sub_11efb)
-STUB(sub_12281)
-STUB(sub_1239e)
-STUB(sub_1240f)
-STUB(sub_126db)
-STUB(sub_1271b)
-STUB(sub_128a5)
-STUB(sub_12916)
-STUB(sub_12951)
-STUB(sub_12b6a)
-STUB(sub_12dfb)
-STUB(sub_12edf)
-STUB(sub_13096)
-STUB(sub_13298)
-STUB(sub_13519)
-STUB(sub_13676)
-STUB(sub_13a98)
-STUB(sub_13ccd)
-STUB(sub_13dfb)
-STUB(sub_13fea)
-STUB(sub_140b1)
-STUB(sub_141fe)
-STUB(sub_144cd)
-STUB(sub_144d7)
+inline void next_demo_move()
+{
+    if (demo_move < demo_move_count)
+        if (demo_moves[demo_move].frame == ticks)
+            demo_move++;
+}
+
+/* Play the loaded level. 1 if it was completed. */
+int play_level(int demo)
+{
+    int bar_left = wide * 20 + 309;
+    int bar_right = bar_left + 5;
+    int shown_score = score;
+    int new_score = 2;
+    int new_ducks = 2;
+    int seconds = time_unit;
+    int shown_ducks = ducks_left;
+    int running = 1;
+    int slow = 0;
+    char ending = 0;
+    unsigned drop = rand() & 1023;
+    long mid_x, mid_y;
+    char p, odd = 0;
+    int warned = 0;
+    int look_x, look_y;
+    int hold = 0;
+    char page;
+    Image image;
+    int i, n;
+
+    blinking = flags[0];
+    button_run = 0;
+    load_anim(hole_anim, 'C', holes, level_set);
+    sinks = 0;
+    was_bonus = in_bonus;
+    in_bonus = 0;
+    srand(seed);
+    clear_screen();
+    load_image(image, 'M', 33, 0, 1, ALL, 1);
+    tint_palette();
+    tool_index = 0;
+    tool = tool_ids[tool_index];
+    init_list(panel, 2);
+    add_thing(panel, 130, 16, 16, 5);
+    add_thing(panel, 130, 16, tool, 5);
+    panel.items[1].speed = 1;
+    n = game_view.bottom - 34;
+    for (i = 0; i < 3; i++) {
+        set_view(message_views[i], n + i * 10, n + i * 10 + 15, game_view.left + 4, game_view.left + 4);
+        message_time[i] = 0;
+    }
+    if (tool_count)
+        show_message(text[7], tool_names[tool_name[tool]]);
+    fuse = 0;
+    for (page = 0; page < 2; page++) {
+        for (p = 0; p < 4; p++) {
+            select_plane(p);
+            draw_image(image, panel_view, 0);
+            for (i = 0; i < tool_count; i++) {
+                draw_frame(42, (i << 4) + 130, 16, sprites, panel_view, 144);
+                draw_outline(*frames[tool_ids[i]], (i << 4) + 130, 16, sprites, panel_view);
+                draw_frame(*frames[tool_ids[i]], (i << 4) + 130, 16, sprites, panel_view, 144);
+            }
+            draw_frame(7, 212, 35, sprites, panel_view, 144);
+            draw_frame(79, 261, 35, sprites, panel_view, 144);
+            draw_counter(score, 6, 128, 34);
+            draw_counter(ducks_left, 2, 225, 34);
+            draw_counter(lives, 2, 275, 34);
+            draw_frame(174, 309, 7, sprites, panel_view, 144);
+        }
+        flip_page();
+    }
+    free_image(image);
+    init_back_speed();
+    wave_speed = flags[6] ? 7 : 1;
+    all_dead = 0;
+    flashing = 0;
+    flash_time = 40;
+    ticks = 0;
+    bonus_time = 2560;
+    combo_time = 0;
+    time_left = 27;
+    no_control = !has_sign() && !has_tool(18) && !flags[1] && !signs.count;
+    no_drops = signs.count && !has_sign() && !has_tool(18) && !flags[1];
+    if (!has_tool(18) && ducks.current != NONE)
+        needed++;
+    spark_max = (ducks.max + extra_sparks) * 40;
+    sparks = new Spark[spark_max];
+    if (!sparks)
+        spark_max = 0;
+    spark_count = 0;
+    tool_flying = 0;
+    digging = 0;
+    level_state = 0;
+    home_lost = 0;
+    fade = 0;
+    fade_dir = 1;
+    center_mouse(world);
+    center_axis(mouse_x, screen_width, game_view.x, world.width - screen_width);
+    center_axis(mouse_y, game_view.bottom, game_view.y, world.height - game_view.bottom);
+    if (volume && music)
+        loop_sample(music, volume, level_set);
+    do {
+        if (!(rand() & 127))
+            play_ambient();
+        ticks++;
+        if (was_bonus) {
+            if (tools.items->action == 79 && !level_state && !all_dead && (rand() & 15) + 1 > ducks.count) {
+                add_thing(ducks, (rand() & 255) + 32, 2, 4, 0);
+                ducks_left++;
+            }
+            if (tool == 80 && (rand() & 15) + 1 > tools.count) {
+                add_thing(tools, (rand() & 255) + 32, 2, 57, 0);
+                tools.items[tools.count - 1].dx = (rand() & 2) - 1;
+            }
+        }
+        if (fuse)
+            if (!--fuse) {
+                play_effect(38, 1);
+                set_action(tools.items[tools.current], 75);
+            }
+        next_demo_move();
+        demo_dir = (signed char)(demo_moves[demo_move].value - 5);
+        if (time_left) {
+            if (seconds)
+                seconds--;
+            else {
+                seconds = time_unit;
+                if (!--time_left)
+                    play_effect(28, 1);
+            }
+        } else if (!all_dead && was_bonus)
+            kill_all();
+        read_input(world.width, world.height);
+        continue_digging();
+        if (running) {
+            if (!ducks_left || all_dead)
+                ending++;
+            if (ending >= 32)
+                level_state = 3;
+            old_tool_index = tool_index;
+            if (demo) {
+                if (button_any || key)
+                    fade_dir = -1;
+                replay_tools();
+            } else
+                game_keys(slow);
+            if (!digging && !tool_flying) {
+                if (traits[tool] & 2)
+                    set_action(pointer.items[0], ducks_right + 42);
+                else
+                    set_action(pointer.items[0], 20);
+                if (demo)
+                    replay_drops();
+                else if (button_use)
+                    place_tool(mouse_x, mouse_y);
+            } else {
+                set_action(pointer.items[0], 22);
+                tool_index = old_tool_index;
+            }
+        }
+        if (level_state == 1) {
+            running = 0;
+            fade_dir = -1;
+            no_control = 0;
+            level_state = 2;
+        } else if (level_state == 3) {
+            no_control = 0;
+            running = 0;
+            fade_dir = -1;
+        }
+        if (!warned && !all_dead && !demo && !was_bonus) {
+            if (ducks.current == NONE && no_control) {
+                show_message(text[76], text[80]);
+                warned = 1;
+            }
+            if (ducks.current == NONE && !signs.count && no_drops) {
+                show_message(text[77], text[80]);
+                warned = 1;
+            }
+            if (needed > ducks_left) {
+                show_message(text[78], text[80]);
+                warned = 1;
+            }
+            if (home_lost) {
+                show_message(text[79], text[80]);
+                warned = 1;
+            }
+        }
+        if (tool_index != old_tool_index) {
+            if (logging)
+                fprintf(log_file, "%05u TOOL %i\n", ticks, tool_index);
+            if (tool_index >= tool_count)
+                tool_index = old_tool_index;
+            else {
+                tool = tool_ids[tool_index];
+                dropped.count = 0;
+                panel_time = (slow << 1) + 3;
+                set_action(panel.items[0], 15);
+                play_effect(3, 1);
+            }
+        }
+        if (panel_time) {
+            panel_time--;
+            panel.items[1].frame = 0;
+        }
+        keep_places(ducks);
+        keep_places(tools);
+        keep_places(dropped);
+        keep_places(signs);
+        keep_places(extras);
+        line_up_all();
+        if (ducks.count) {
+            mid_x = 0;
+            mid_y = 0;
+            n = 0;
+            for (i = 0; i < ducks.count; i++) {
+                move_thing(ducks.items[i], 0, demo);
+                if (i != ducks.current || ducks.count == 1) {
+                    mid_x += ducks.items[i].x;
+                    mid_y += ducks.items[i].y;
+                    n++;
+                }
+            }
+            if (n)
+                mid_x /= n;
+            if (n)
+                mid_y /= n;
+            ducks_right = mid_x > mouse_x;
+        }
+        if (logging && ducks.current != NONE)
+            if (ducks.items[ducks.current].dx != logged_dx)
+                if (ducks.items[ducks.current].dx >= -1 && ducks.items[ducks.current].dx <= 1) {
+                    logged_dx = ducks.items[ducks.current].dx;
+                    fprintf(log_file, "%05u MOVE %s\n", ticks, directions[logged_dx + 2]);
+                }
+        move_list(tools);
+        move_list(extras);
+        move_list(signs);
+        if (tool_flying)
+            move_thing(dropped.items[0], 1, 0);
+        clean_list(ducks);
+        clean_list(tools);
+        clean_list(dropped);
+        clean_list(signs);
+        clean_list(pointer);
+        clean_list(extras);
+        look_near();
+        touch_things();
+        pointer.items->x = mouse_x;
+        pointer.items->y = mouse_y;
+        if (demo) {
+            if (tool_flying) {
+                hold = 20;
+                look_x = dropped.items->x;
+                look_y = dropped.items->y;
+            } else if (ducks.current != NONE && ducks.items[ducks.current].dx) {
+                hold = 20;
+                look_x = ducks.items[ducks.current].x;
+                look_y = ducks.items[ducks.current].y;
+            }
+            if (!hold) {
+                look_x = mid_x;
+                look_y = mid_y;
+            } else
+                hold--;
+            scroll_to(look_x, look_y);
+        } else
+            scroll_to(mouse_x, mouse_y);
+        animate(ducks);
+        animate(extras);
+        animate(tools);
+        animate(dropped);
+        animate(signs);
+        animate(pointer);
+        if (tool_count)
+            animate(panel);
+        move_sparks();
+        if (shown_score != score) {
+            new_score = 2;
+            shown_score += ((score - shown_score) >> 2) + 1;
+        }
+        if (shown_ducks != ducks_left) {
+            new_ducks = 2;
+            shown_ducks = ducks_left;
+        }
+        odd ^= 1;
+        if (odd || !slow) {
+            for (i = 0; i < 3; i++)
+                if (message_time[i])
+                    message_time[i]--;
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_world(game_view.x, game_view.y);
+                if (gore)
+                    draw_sparks();
+                draw_list(extras, game_view, 0);
+                draw_list(ducks, game_view, 0);
+                draw_list(tools, game_view, 0);
+                draw_list(dropped, game_view, 0);
+                draw_list(signs, game_view, 0);
+                if (!demo)
+                    draw_list(pointer, game_view, 144);
+                if (tool_count)
+                    draw_list(panel, panel_view, 144);
+                for (i = 0; i < 3; i++)
+                    if (message_time[i])
+                        draw_overlay(*messages[i], message_views[i], 0);
+                if (new_score)
+                    draw_number(shown_score, 128, 34, panel_view, 144, 6);
+                if (new_ducks)
+                    draw_number(ducks_left, 225, 34, panel_view, 144, 2);
+                n = screen_height - 7 - time_left;
+                for (i = bar_left; i < bar_right; i++)
+                    put_dot(i, n, 0);
+            }
+            if (flags[3]) {
+                if (drop >= game_view.left && drop < game_view.right) {
+                    char step = wide ? 90 : 80;
+                    char *at = screen + (page_drawn + (drop >> 2));
+
+                    select_plane(drop & 3);
+                    for (i = game_view.top; i < game_view.bottom; i++) {
+                        *at = 'o';
+                        at += step;
+                    }
+                }
+                if (rand() & 31)
+                    drop += (rand() & 1) - (rand() & 1);
+                else
+                    drop = rand() & 1023;
+            }
+            if (new_score)
+                new_score--;
+            flip_page();
+        }
+        if (panel_time == 1) {
+            show_message(text[7], tool_names[tool_name[tool]]);
+            set_action(panel.items[0], 16);
+            set_action(panel.items[1], tool);
+            panel.items[0].x = (tool_index << 4) + 130;
+            panel.items[1].x = (tool_index << 4) + 130;
+        }
+        update_colors(0);
+        if (bonus_time)
+            bonus_time--;
+        if (combo_time)
+            combo_time--;
+    } while (fade);
+    blinking = 0;
+    free_anim(holes);
+    free_level();
+    delete sparks;
+    delete panel.items;
+    use_colors(base_palette);
+    text_colors[1] = text_colors[1] + 112;
+    if (in_bonus) {
+        return_level = level;
+        if (bonus_level)
+            level = bonus_level;
+        else {
+            show_text_page(level, 'Y', level_set);
+            show_picture('A', level, 0, ALL);
+            in_bonus = 0;
+            was_bonus = 1;
+        }
+    }
+    if (was_bonus) {
+        level = return_level;
+        level_state = 2;
+    }
+    if (logging)
+        fclose(log_file);
+    return level_state == 2;
+}
+
+void clear_menu(Menu &m)
+{
+    m.count = 0;
+    m.back = 3;
+}
+
+void rename_item(Item &item, char *name)
+{
+    delete item.text;
+    copy_string(name, item.text);
+}
+
+void add_item(Menu &m, char *name, Menu *next, int type, int *enabled, char number)
+{
+    int i;
+
+    if (m.count < 7) {
+        copy_string(name, m.items[m.count].text);
+        m.items[m.count].next = next;
+        m.items[m.count].type = type;
+        m.items[m.count].enabled = enabled;
+        m.items[m.count].number = number;
+        for (i = 0; name[i]; i++)
+            ;
+        m.items[m.count].column = type == 16 ? i - text_column : i - text2_column;
+        set_item_text(m.items[m.count]);
+        m.count++;
+    }
+}
+
+void add_command(Menu &m, char *name, int type, int *enabled, char number)
+{
+    add_item(m, name, NULL, type, enabled, number);
+}
+
+void add_title(Menu &m, char *name)
+{
+    add_item(m, name, NULL, 0, &never, 0);
+}
+
+void add_option(Menu &m, char *name, char number, int *enabled)
+{
+    add_item(m, name, NULL, 16, enabled, number);
+}
+
+void add_button(Menu &m, char *name, char number, int *enabled)
+{
+    add_item(m, name, NULL, 19, enabled, number);
+}
+
+void add_level(Menu &m, char *name, char number, int *enabled)
+{
+    add_item(m, name, NULL, 17, enabled, number);
+}
+
+void add_menu(Menu &m, char *name, Menu *next, int *enabled)
+{
+    add_item(m, name, next, 18, enabled, 0);
+}
+
+void free_menu(Menu &m)
+{
+    int i;
+
+    for (i = 0; i < m.count; i++)
+        delete m.items[i].text;
+}
+
+/* A list of names, in as many menus as it takes */
+void add_names(Menu *m, int count, Episode *names, int type, char *title, Menu *back)
+{
+    int i;
+    Menu *more;
+    int last;
+    int fresh = 1;
+
+    for (i = 0; i <= count; i++) {
+        if (fresh) {
+            clear_menu(*m);
+            add_title(*m, title);
+        }
+        fresh = 0;
+        last = i == count;
+        if (i < count - 2 && m->count == 4) {
+            last = 1;
+            fresh = 1;
+        }
+        if (i != count)
+            add_command(*m, names[i].name, type, &always, i);
+        if (fresh) {
+            more = new Menu;
+            if (!more)
+                fatal_error(out_of_memory, NULL);
+            add_menu(*m, text[32], more, &always);
+        }
+        if (last)
+            add_menu(*m, text[33], back, &always);
+        if (fresh)
+            m = more;
+    }
+}
+
+void build_menus()
+{
+    text_column = _fstrlen(text[81]);
+    if (text_column < _fstrlen(text[82]))
+        text_column = _fstrlen(text[82]);
+    text2_column = _fstrlen(text2[6]);
+    if (text2_column < _fstrlen(text2[7]))
+        text2_column = _fstrlen(text2[7]);
+    if (text2_column < _fstrlen(text2[8]))
+        text2_column = _fstrlen(text2[8]);
+    add_names(&episode_menu, episode_count, episodes, 1, text[31], &game_menu);
+    add_names(&help_menu, help_count, help_texts, 7, text[9], &main_menu);
+    add_names(&demo_menu, demo_count, demos, 21, text2[13], &main_menu);
+    /* What an idle main menu goes on with */
+    clear_menu(idle_menus);
+    add_command(idle_menus, "", 10, &always, 0);
+    add_menu(idle_menus, "", &demo_menu, &always);
+    clear_menu(main_menu);
+    add_menu(main_menu, text[2], &game_menu, &always);
+    add_menu(main_menu, text[8], &options_menu, &always);
+    add_menu(main_menu, text[9], &help_menu, &always);
+    add_menu(main_menu, text[10], &quit_menu, &always);
+    main_menu.back = 0;
+    clear_menu(game_menu);
+    add_menu(game_menu, text[4], &episode_menu, &always);
+    add_menu(game_menu, text[11], &save_menu, &always);
+    add_menu(game_menu, text[17], &end_menu, &playing);
+    add_menu(game_menu, text[12], &main_menu, &always);
+    game_menu.back = 12;
+    clear_menu(end_menu);
+    add_title(end_menu, text2[10]);
+    add_command(end_menu, text2[11], 3, &playing, 0);
+    add_menu(end_menu, text2[12], &game_menu, &always);
+    end_menu.back = 13;
+    clear_menu(save_menu);
+    add_title(save_menu, text[11]);
+    add_command(save_menu, text[35], 5, &playing, 0);
+    add_command(save_menu, text[34], 6, &always, 0);
+    add_menu(save_menu, text[33], &game_menu, &always);
+    save_menu.back = 15;
+    clear_menu(options_menu);
+    add_title(options_menu, text[8]);
+    add_menu(options_menu, text[13], &sound_menu, &always);
+    add_menu(options_menu, text[14], &display_menu, &always);
+    add_menu(options_menu, text[15], &control_menu, &always);
+    add_level(options_menu, text[23], 1, &always);
+    add_command(options_menu, text[56], 14, &always, 0);
+    add_menu(options_menu, text2[1], &main_menu, &always);
+    clear_menu(sound_menu);
+    add_title(sound_menu, text[13]);
+    add_option(sound_menu, text[18], 0, &sound_on_card);
+    add_level(sound_menu, text[19], 0, &sound_on_card);
+    add_menu(sound_menu, text2[1], &options_menu, &always);
+    sound_menu.back = 22;
+    clear_menu(display_menu);
+    add_title(display_menu, text[14]);
+    add_menu(display_menu, text[25], &video_menu, &always);
+    add_option(display_menu, text[20], 1, &always);
+    add_option(display_menu, text[22], 4, &always);
+    add_level(display_menu, text2[0], 2, &always);
+    add_menu(display_menu, text2[1], &options_menu, &always);
+    display_menu.back = 22;
+    clear_menu(video_menu);
+    add_title(video_menu, text[25]);
+    add_command(video_menu, text[26], 12, &always, 0);
+    add_command(video_menu, text[27], 13, &always, 0);
+    add_menu(video_menu, text[33], &display_menu, &always);
+    video_menu.back = 15;
+    clear_menu(control_menu);
+    add_title(control_menu, text[15]);
+    add_option(control_menu, text[21], 3, &always);
+    add_menu(control_menu, text2[2], &button_menu, &always);
+    add_menu(control_menu, text2[1], &options_menu, &always);
+    control_menu.back = 22;
+    clear_menu(button_menu);
+    add_title(button_menu, text2[2]);
+    add_button(button_menu, text2[5], 2, &always);
+    add_button(button_menu, text2[3], 0, &always);
+    add_button(button_menu, text2[4], 1, &always);
+    add_command(button_menu, text2[1], 20, &always, 0);
+    button_menu.back = 10;
+    clear_menu(quit_menu);
+    add_title(quit_menu, text[28]);
+    add_command(quit_menu, text[29], 4, &always, 0);
+    add_menu(quit_menu, text[30], &main_menu, &always);
+}
+
+/* The menus as they are without a game */
+void reset_menus()
+{
+    rename_item(main_menu.items[0], text[2]);
+    rename_item(game_menu.items[0], text[4]);
+    game_menu.items[0].type = 18;
+    game_menu.items[0].next = &episode_menu;
+    playing = 0;
+}
+
+/* The end of the game, scene by scene */
+
+void show_launch()
+{
+    Anim flyer;
+    char p;
+    int frame, step, dy, dx, slowing, opening, waiting;
+    Image image;
+    int x, y;
+
+    x = 2940;
+    y = 2050;
+    frame = 0;
+    step = 0;
+    dy = 8;
+    dx = 16;
+    slowing = 0;
+    opening = 0;
+    waiting = 1;
+    clear_screen();
+    if (load_image(image, 'M', 50, 0, 1, ALL, 1)) {
+        load_anim(50, 'S', flyer, ALL);
+        clear_screen();
+        adjust_palette();
+        set_palette();
+        play_effect(12, 10000);
+        do {
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, center_view, 0);
+                draw_frame(frame, x >> 3, (y >> 3) - 50, flyer, center_view, 0);
+            }
+            if (opening) {
+                step++;
+                frame = step >> 0;
+                dy += 2;
+                if (frame == 6)
+                    opening = 0;
+            }
+            if (slowing) {
+                if (dx)
+                    dx--;
+                dy--;
+            }
+            x -= dx;
+            y -= dy;
+            if (waiting && x < 800) {
+                play_effect(100, 10000);
+                opening = 1;
+                slowing = 1;
+                waiting = 0;
+            }
+            flip_page();
+        } while (y < 2800);
+        free_anim(flyer);
+        free_image(image);
+    }
+}
+
+/* A pattern that repeats across the view, moved a bit more in every row */
+void draw_pattern(Image &image, View view, char speed, char mask)
+{
+    int row = 0;
+    char shift = speed << 1;
+    unsigned x, y;
+
+    for (y = view.top; y < view.bottom; y++) {
+        shift += speed;
+        if (center_view.top)
+            for (x = plane + view.left; x < view.right; x += 4)
+                screen[page_drawn + (y << 1) + (y << 3) + (y << 6) + (y << 4) + (x >> 2)] =
+                    image.rows[row][(x + (shift >> 3)) & mask];
+        else
+            for (x = plane + view.left; x < view.right; x += 4)
+                screen[page_drawn + (y << 6) + (y << 4) + (x >> 2)] =
+                    image.rows[row][(x + (shift >> 3)) & mask];
+        row++;
+    }
+}
+
+void show_still()
+{
+    char p, page;
+    Image image;
+
+    if (load_image(image, 'M', 54, 0, 0, ALL, 1)) {
+        clear_screen();
+        adjust_palette();
+        for (page = 0; page < 2; page++) {
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, center_view, 0);
+            }
+            flip_page();
+            if (!page)
+                set_palette();
+        }
+        wait_frames(150);
+        free_image(image);
+    }
+}
+
+void fade_from_white()
+{
+    int i;
+
+    fade += fade_dir;
+    adjust_palette();
+    if (fade >= 15) {
+        set_palette();
+        fade_dir = 0;
+    } else {
+        outportb(0x3c8, 0);
+        for (i = 0; i < 768; i++)
+            outportb(0x3c9, (palette[i] * fade >> 6) + ((15 - fade) << 2));
+    }
+}
+
+void show_flashes()
+{
+    char p, i;
+    int number;
+    Image image;
+
+    for (number = 58; number <= 60; number++)
+        if (load_image(image, 'M', number, 0, 0, ALL, 1)) {
+            clear_screen();
+            outportb(0x3c8, 0);
+            for (p = 0; p < 255; p++) {
+                outportb(0x3c9, 63);
+                outportb(0x3c9, 63);
+                outportb(0x3c9, 63);
+            }
+            play_effect(104, 1);
+            fade = 0;
+            fade_dir = 1;
+            for (i = 0; i < 2; i++) {
+                for (p = 0; p < 4; p++) {
+                    select_plane(p);
+                    draw_image(image, center_view, 0);
+                }
+                flip_page();
+            }
+            for (i = 0; i < 150; i++) {
+                flip_page();
+                fade_from_white();
+            }
+            free_image(image);
+        }
+}
+
+/* The second picture rolls up over the first one */
+void show_curtain()
+{
+    char p, y = 198, page;
+    Image image;
+    View view;
+    int top;
+
+    image.width = 320;
+    image.height = 200;
+    create_image(image, 0, 0, 0, 1);
+    top = center_view.top;
+    clear_screen();
+    if (load_part(image, 'M', 55, 0, 10, ALL)) {
+        adjust_palette();
+        set_palette();
+        for (page = 0; page < 2; page++) {
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, center_view, 0);
+            }
+            flip_page();
+        }
+        wait_frames(30);
+    }
+    if (load_part(image, 'M', 56, 24, 13, ALL)) {
+        adjust_palette();
+        set_palette();
+        play_effect(103, 4);
+        while (y > 10) {
+            set_view(view, top + y, top + y + 2, top, top + 320);
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, view, y);
+            }
+            y--;
+            flip_page();
+        }
+        stop_loop();
+        play_effect(102, 1);
+        wait_frames(50);
+    }
+    if (load_part(image, 'M', 57, 24, 13, ALL)) {
+        play_effect(13, 1);
+        for (page = 0; page < 2; page++) {
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, center_view, 0);
+            }
+            flip_page();
+            if (!page) {
+                adjust_palette();
+                set_palette();
+            }
+        }
+        wait_frames(150);
+    }
+    free_image(image);
+    black_out(0, 0);
+}
+
+void draw_diver(int x, int y, Anim &anim, View &above, View &below)
+{
+    if (y < 154) {
+        draw_frame(2, x, y, anim, above, 0);
+        draw_frame(3, x, y - 149, anim, below, 0);
+    } else
+        draw_frame(3, x, 154, anim, center_view, 0);
+}
+
+void show_shore()
+{
+    Anim anim;
+    char p, step = 0;
+    int top = center_view.top;
+    char swimmer[8] = {5, 5, 6, 6, 7, 7, 6, 6};
+    Image sky, water;
+    View above, below;
+    char sleeper[16] = {5, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 6, 6, 6};
+
+    set_view(above, top, top + 149, top, top + 320);
+    set_view(below, top + 149, top + 171, top, top + 320);
+    if (load_image(sky, 'M', 51, 0, 1, ALL, 1)) {
+        if (load_image(water, 'M', 52, 0, 1, ALL, 1)) {
+            load_anim(52, 'S', anim, ALL);
+            clear_screen();
+            adjust_palette();
+            set_palette();
+            do {
+                for (p = 0; p < 4; p++) {
+                    select_plane(p);
+                    draw_pattern(sky, above, 0, 3);
+                    draw_pattern(water, below, step, 31);
+                    draw_frame(0, (256 - step) >> 1, 148, anim, above, 0);
+                    draw_frame(4, (400 - step) >> 1, 148, anim, above, 0);
+                    draw_frame(1, (600 - step) >> 1, 148, anim, above, 0);
+                    draw_frame(4, (760 - step) >> 1, 148, anim, above, 0);
+                    draw_frame(0, (706 - step) >> 1, 148, anim, above, 0);
+                    if (step < 48)
+                        draw_frame(4, (530 - step) >> 1, step + 100, anim, above, 0);
+                    else
+                        draw_frame(4, (530 - step) >> 1, 148, anim, above, 0);
+                    draw_frame(2, 550 - step, (step << 1) - 400, anim, center_view, 0);
+                    draw_diver(220 - step, step << 1, anim, above, below);
+                    draw_diver(400 - step, (step << 1) - 40, anim, above, below);
+                    draw_frame(3, 330 - step, 154, anim, center_view, 0);
+                    draw_frame(3, 80 - step, 154, anim, center_view, 0);
+                    draw_frame(swimmer[step & 7], 470 - step, 154, anim, center_view, 0);
+                    draw_frame(sleeper[step & 15], 490 - step, 154, anim, center_view, 0);
+                }
+                step++;
+                flip_page();
+            } while (step < 255);
+            black_out(0, 0);
+            free_anim(anim);
+            free_image(water);
+        }
+        free_image(sky);
+    }
+}
+
+void fill_box(int left, int top, int right, int bottom, Image &image, char color)
+{
+    char *to;
+    int x, y;
+
+    for (y = top; y < bottom; y++) {
+        to = image.rows[y] + left;
+        for (x = left; x < right; x++) {
+            *to = color;
+            to++;
+        }
+    }
+}
+
+void show_farewell()
+{
+    char p, i;
+    Image image;
+    List walker;
+
+    clear_screen();
+    fade = 15;
+    fade_dir = 0;
+    for (i = 0; i < 240; i++)
+        clear_color(i);
+    if (load_image(image, 'M', 50, 240, 1, ALL, 1)) {
+        adjust_palette();
+        set_palette();
+        init_list(walker, 1);
+        add_thing(walker, 250, 128, 57, 5);
+        walker.items->dx = -1;
+        paste_frame(250, 130, sprites.frames[*frames[5]], image);
+        fill_box(0, 128, 320, 200, image, 0);
+        fill_box(0, 80, 50, 128, image, 0);
+        fill_box(0, 75, 53, 80, image, 0);
+        while (fade) {
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, center_view, 0);
+                draw_list(walker, center_view, 0);
+            }
+            flip_page();
+            animate(walker);
+            walker.items->x--;
+            switch (walker.items->x) {
+            case 120:
+                fade_dir = -1;
+                break;
+            case 220:
+                play_effect(24, 1);
+                break;
+            }
+            update_colors(0);
+        }
+        delete walker.items;
+        free_image(image);
+    }
+}
+
+/* One line in big letters, until a key is hit or for some time */
+void show_banner(char *s, int time)
+{
+    Anim letters;
+    char p;
+    View view;
+    Image image;
+    int t = 0;
+
+    set_view(view, 80, 104, screen_left, screen_left + 320);
+    new_image(image, 320, 24);
+    load_anim(1, 'S', letters, ALL);
+    clear_color(0);
+    draw_big_text(s, letters, 18, image, 0, 28);
+    clear_screen();
+    fade_dir = 1;
+    fade_from = 0;
+    do {
+        read_input(320, 200);
+        if (t == time || key || button_any)
+            fade_dir = -1;
+        t++;
+        for (p = 0; p < 4; p++) {
+            select_plane(p);
+            draw_image(image, view, 0);
+        }
+        flip_page();
+        update_colors(0);
+    } while (fade);
+    free_image(image);
+    free_anim(letters);
+}
+
+struct Bounce {
+    int y;
+    int speed;
+    int power;
+    int low;
+};
+
+/* Letters that fall into place and bounce */
+void bounce_title(Image &image, char *s, char shade, int top)
+{
+    int i, left;
+    int width = 0;
+    int still;
+    int rest = 0;
+    Bounce *fall;
+    Anim letters;
+    char c;
+    int was;
+    View view;
+    int n, x;
+
+    if (top && wide)
+        top += 40;
+    set_view(view, top, top + 45, screen_left, screen_left + 320);
+    new_image(image, 320, 45);
+    load_anim(1, 'S', letters, ALL);
+    if (shade)
+        for (i = 0; i < 48; i++)
+            colors[i + 48] = colors[i] * ((i % 3 == 2) * 0.6 + 0.8);
+    clear_color(0);
+    for (n = 0; s[n]; n++) {
+        c = char_index[s[n]];
+        width += ((letters.frames[c].width - letters.frames[c].ox) << 2) - 26;
+    }
+    width >>= 2;
+    left = 324 - width;
+    left <<= 1;
+    left -= 13;
+    fall = new Bounce[n];
+    for (i = 0; i < n; i++) {
+        if (shade)
+            fall[i].y = (i << 3) + 90;
+        else
+            fall[i].y = -(i << 3);
+        fall[i].speed = 4;
+        fall[i].power = 4;
+        fall[i].low = 1;
+    }
+    adjust_palette();
+    set_palette();
+    do {
+        fill_image(image, 0);
+        x = left;
+        still = 0;
+        for (n = 0; s[n]; n++) {
+            c = char_index[s[n]];
+            paste_shaded(x >> 2, fall[n].y, letters.frames[c], image, shade);
+            x += ((letters.frames[c].width - letters.frames[c].ox) << 2) - 26;
+            fall[n].y += fall[n].speed;
+            was = fall[n].low;
+            fall[n].low = fall[n].y < 30;
+            if (fall[n].low != was) {
+                if (fall[n].power < 0)
+                    fall[n].power = -fall[n].power - 1;
+                else if (fall[n].power > 0)
+                    fall[n].power = -(fall[n].power - 1);
+            } else if (fall[n].speed < fall[n].power)
+                fall[n].speed++;
+            else if (fall[n].speed > fall[n].power)
+                fall[n].speed--;
+            if (!fall[n].speed && !fall[n].power)
+                still++;
+        }
+        for (i = 0; i < 4; i++) {
+            select_plane(i);
+            draw_image(image, view, 0);
+        }
+        flip_page();
+        update_colors(0);
+        if (still == n)
+            rest++;
+    } while (rest < 4);
+    delete fall;
+    free_anim(letters);
+    fade = 0;
+}
+
+/* Copy what isn't transparent of one picture into another */
+void merge_image(Image &from, Image &to, int y)
+{
+    int first = 0;
+    int last = from.height;
+    char c;
+    int row, x;
+
+    if (wide)
+        if (y) {
+            last -= 20;
+            y += 20;
+        } else
+            first += 20;
+    for (row = first; row < last; row++) {
+        for (x = 0; x < 320; x++) {
+            c = from.rows[row][x];
+            if (c)
+                to.rows[y][x] = c;
+        }
+        y++;
+    }
+}
+
+void enter_name(char *s);
+
+/* If an episode begins with this level: its picture and its name */
+void show_episode()
+{
+    int p;
+    Image name, title, image;
+    char s[32];
+    char own[768];
+    int i;
+
+    use_colors(own);
+    for (i = 0; i < episode_count; i++)
+        if (episodes[i].first == level && episodes[i].set == level_set) {
+            sprintf(s, "%s %i", text[54], episodes[i].number + 1);
+            play_effect(33, 1);
+            if (!load_image(image, 'W', episodes[i].number, 32, 1, level_set, 1)) {
+                show_banner(s, 100);
+                show_banner(episodes[i].name, 100);
+            } else {
+                clear_screen();
+                bounce_title(title, s, 0, 0);
+                bounce_title(name, episodes[i].name, 16, 155);
+                fade_from = 32;
+                merge_image(title, image, 0);
+                merge_image(name, image, 155);
+                black_out(48, 0);
+                fade = 0;
+                fade_dir = 1;
+                do {
+                    read_input(320, 200);
+                    if (fade_dir == 0 && (key || button_any)) {
+                        fade_dir = -1;
+                        fade_from = 0;
+                    }
+                    for (p = 0; p < 4; p++) {
+                        select_plane(p);
+                        draw_image(image, center_view, 0);
+                    }
+                    flip_page();
+                    update_colors(0);
+                } while (fade);
+                free_image(image);
+                free_image(name);
+                free_image(title);
+            }
+        }
+    use_colors(base_palette);
+}
+
+/* One of the numbered boxes to choose a level from */
+void draw_box(int i, int number, Image &image, int current, int hot)
+{
+    int top;
+    char s[6];
+    char color = box_colors[current == number][hot];
+    int x, y;
+
+    if (i < 40) {
+        x = (i % 10 << 5) + 2;
+        top = (i / 10 << 5) + 22;
+        for (y = top; y < top + 26; y++) {
+            _fmemset(&image.rows[y + 2][x + 2], 0, 26);
+            _fmemset(image.rows[y] + x, color, 26);
+        }
+        sprintf(s, "%i", number);
+        top += 16;
+        x++;
+        draw_text(image, s, x, top);
+    }
+}
+
+int current_episode()
+{
+    int found = NONE;
+    int i;
+
+    for (i = 0; i < episode_count; i++)
+        if (episodes[i].first <= level && episodes[i].last >= level && episodes[i].set == level_set)
+            found = i;
+    return found;
+}
+
+/* A cheat: go to any level */
+void choose_level()
+{
+    int old, done;
+    int again = 1;
+    char p;
+    char *title = text[55];
+    char *hint = text[63];
+    char *hint2 = text[64];
+    Image image;
+    int n, i;
+
+    while (again) {
+        old = level;
+        again = 0;
+        n = current_episode();
+        if (n != NONE) {
+            if (!load_image(image, 'M', 1, 128, 1, ALL, 1))
+                fatal_error("Can't load image", NULL);
+            draw_text(image, title, center_text(title), 10);
+            draw_text(image, hint, center_text(hint), 168);
+            draw_text(image, episodes[n].name, center_text(episodes[n].name), 178);
+            draw_text(image, hint2, center_text(hint2), 188);
+            for (i = episodes[n].first; i <= episodes[n].last; i++)
+                draw_box(i - episodes[n].first, i, image, old, 0);
+            level = -1;
+            done = 0;
+            clear_screen();
+            adjust_palette();
+            set_palette();
+            do {
+                read_input(center_view.width, center_view.height);
+                if (level != -1)
+                    draw_box(level - episodes[n].first, level, image, old, 0);
+                level = -1;
+                if (mouse_y > 20) {
+                    level = (mouse_y - 20) / 32 * 10 + mouse_x / 32 + episodes[n].first;
+                    if (episodes[n].last < level)
+                        level = -1;
+                }
+                if (level != -1)
+                    draw_box(level - episodes[n].first, level, image, old, 1);
+                if (button_any && level != -1)
+                    done = 1;
+                pointer.items->x = mouse_x;
+                pointer.items->y = mouse_y;
+                animate(pointer);
+                for (p = 0; p < 4; p++) {
+                    select_plane(p);
+                    draw_image(image, center_view, 0);
+                    draw_list(pointer, center_view, 0);
+                }
+                flip_page();
+                if (key == '-' && n) {
+                    n--;
+                    again = 1;
+                }
+                if (key == '+' && n < episode_count - 1) {
+                    n++;
+                    again = 1;
+                }
+                if (again) {
+                    level = episodes[n].first;
+                    level_set = episodes[n].set;
+                    done = 1;
+                }
+            } while (!done);
+            black_out(0, 0);
+            free_image(image);
+        }
+    }
+}
+
+unsigned random_seed()
+{
+    long now;
+
+    return time(&now);
+}
+
+/* Load a level and show what it is. 1 if the player wants another one. */
+int show_level(int with_episode)
+{
+    int left;
+    int i = 0;
+    int p = 0;
+    int has_text = 0;
+    int again = 0;
+    int number;
+    Image title, image;
+
+    text_colors[2] = 0;
+    text_colors[1] = 111;
+    if (cheats[1])
+        choose_level();
+    else if (with_episode)
+        show_episode();
+    number = current_episode();
+    number = number == NONE ? NONE : episodes[number].number;
+    load_level();
+    clear_screen();
+    bounce_title(title, level_name, 0, 0);
+    fade_from = 16;
+    delete level_name;
+    if (!(load_image(image, 'J', number, 128, 1, level_set, 0) ? 1 : load_image(image, 'M', 1, 128, 1, ALL, 0))) {
+        black_out(0, 0);
+        clear_screen();
+        free_image(title);
+        fade_from = 0;
+        return again;
+    }
+    draw_map(image);
+    if (cheats[1])
+        draw_text(image, text[65], 160 - (text_width(text[65]) >> 1), 95);
+    merge_image(title, image, 0);
+    left = 160 - ((tool_count - 1) << 3);
+    for (i = 0; i < tool_count; i++) {
+        paste_outline((i << 4) + left, 180, sprites.frames[*frames[tool_ids[i]]], image);
+        paste_frame((i << 4) + left, 180, sprites.frames[*frames[tool_ids[i]]], image);
+    }
+    draw_status(image);
+    fade_dir = 1;
+    fade = 0;
+    if (find_block('D', level, level_set)) {
+        has_text = 1;
+        clear_find();
+    }
+    fade_dir = 1;
+    fade = 0;
+    black_out(16, 0);
+    do {
+        read_input(320, 200);
+        if (fade_dir == 0) {
+            if (cheats[1] && key == ' ') {
+                again = 1;
+                has_text = 0;
+                with_episode = 0;
+            }
+            if (key || button_any) {
+                fade_dir = -1;
+                if (!has_text)
+                    fade_from = 0;
+            }
+        }
+        for (p = 0; p < 4; p++) {
+            select_plane(p);
+            draw_image(image, center_view, 0);
+        }
+        flip_page();
+        update_colors(0);
+    } while (fade);
+    if (has_text) {
+        List guide;
+
+        init_list(guide, 1);
+        add_thing(guide, 160, 60, 52, 5);
+        free_image(image);
+        if (!load_image(image, 'M', 1, 128, 1, ALL, 1))
+            fatal_error("Can't load image", NULL);
+        merge_image(title, image, 0);
+        draw_text_block(image, 'D', level, text_colors[1], 310, level_set);
+        fade_dir = 1;
+        fade = 0;
+        do {
+            read_input(320, 200);
+            if ((key || button_any) && fade_dir == 0) {
+                fade_dir = -1;
+                fade_from = 0;
+            }
+            animate(guide);
+            for (p = 0; p < 4; p++) {
+                select_plane(p);
+                draw_image(image, center_view, 0);
+                draw_list(guide, center_view, 0);
+            }
+            flip_page();
+            update_colors(0);
+        } while (fade);
+        delete guide.items;
+    }
+    free_image(title);
+    free_image(image);
+    if (again)
+        free_level();
+    seed = random_seed();
+    logging = cheats[7];
+    if (logging) {
+        char name[16];
+        char s[100];
+
+        sprintf(name, "LEVEL%03i.DE2", level);
+        seed %= 255;
+        log_file = fopen(name, "wt");
+        if (log_file) {
+            sprintf(s, "%s %s", text2[14], name);
+            show_banner(s, 100);
+            fprintf(log_file, "DUCKS ROLLING DEMO v2\n\nLEVEL:    %i\nRANDOM:   %i\nTIME:     5000\n\n[DATA]\n",
+                    level, seed);
+        } else
+            logging = 0;
+    }
+    return again;
+}
+
+void print_line()
+{
+    int i;
+
+    printf("\n");
+    textcolor(7);
+    for (i = 0; i < 80; i++)
+        cprintf("-");
+}
+
+/* Read episodes (or help texts) of a data file; skip them if keep is 0 */
+int read_episodes(Episode *list, int i, int &count, int set, int keep)
+{
+    int number = 0;
+    Episode skipped;
+    Episode *e = &skipped;
+    int first = i;
+
+    for (; i < count; i++) {
+        if (keep)
+            e = &list[i];
+        e->name = read_string(data_file);
+        e->first = fgetc(data_file);
+        e->last = fgetc(data_file);
+        e->set = set;
+        e->number = number++;
+        e->is_last = i == count - 1;
+    }
+    if (!keep)
+        count -= i - first;
+    return keep ? i : first;
+}
+
+char *egg_errors[2] = {
+    "Primary EGG must be a complete set of data",
+    "Attempting to load more than one primary EGG"
+};
+
+/* What the open data files have to offer */
+void build_index()
+{
+    int n, m;
+    int episode_total = 0;
+    int help_total = 0;
+    int k;
+    char *name, *about;
+    int j;
+    int i, d;
+
+    episode_count = 0;
+    print_line();
+    textcolor(15);
+    cprintf("Building episode index...");
+    print_line();
+    printf("\n");
+    for (i = 0; i < egg_count; i++) {
+        if (!find_block('Z', 1, i))
+            fatal_error("No information block in loaded EGG file", eggs[i].name);
+        eggs[i].version = fgetc(data_file);
+        if (eggs[i].version < 4 || eggs[i].version > 6)
+            fatal_error("Not a data file for this version of Ducks", eggs[i].name);
+        eggs[i].free_levels = fgetc(data_file);
+        n = fgetc(data_file);
+        if (eggs[i].in_play)
+            episode_count += n;
+        help_count += fgetc(data_file);
+        clear_find();
+    }
+    episodes = new Episode[episode_count];
+    if (!episodes)
+        fatal_error(out_of_memory, NULL);
+    help_texts = new Episode[help_count];
+    if (!help_texts)
+        fatal_error(out_of_memory, NULL);
+    n = 0;
+    m = 0;
+    for (i = 0; i < egg_count; i++) {
+        find_block('Z', 1, i);
+        fgetc(data_file);
+        fgetc(data_file);
+        episode_total += fgetc(data_file);
+        help_total += fgetc(data_file);
+        n = read_episodes(episodes, n, episode_total, i, eggs[i].in_play);
+        name = read_string(data_file);
+        about = read_string(data_file);
+        textcolor(14);
+        cprintf("%s: ", eggs[i].name);
+        textcolor(15);
+        cprintf("%s", name);
+        textcolor(7);
+        cprintf("\r\n%s\r\n", about);
+        delete name;
+        delete about;
+        if (fgetc(data_file) == (i != 0))
+            fatal_error(egg_errors[i != 0], eggs[i].name);
+        eggs[i].info = read_string(data_file);
+        for (k = 0; k < i; k++)
+            if (!strcmp(eggs[i].info, eggs[k].info))
+                fatal_error("Same EGG loaded twice", NULL);
+        m = read_episodes(help_texts, m, help_total, i, 1);
+        eggs[i].demos = fgetc(data_file);
+        if (eggs[i].in_play)
+            demo_count += eggs[i].demos;
+        eggs[i].demo_end = demo_count;
+        clear_find();
+    }
+    if (demo_count == 0)
+        fatal_error("No valid rolling demos found", NULL);
+    demos = new Episode[demo_count];
+    if (!demos)
+        fatal_error(out_of_memory, NULL);
+    d = 0;
+    for (i = 0; i < egg_count; i++)
+        if (eggs[i].in_play)
+            for (j = 0; j < eggs[i].demos; j++) {
+                demos[d].set = i;
+                demos[d].first = j;
+                demos[d].name = new char[20];
+                if (!demos[d].name)
+                    fatal_error(out_of_memory, NULL);
+                sprintf(demos[d].name, "%s %i", eggs[i].name, j);
+                d++;
+            }
+}
+
+void show_episode_end(int number, int set)
+{
+    Image image;
+    char own[768];
+
+    use_colors(own);
+    if (load_image(image, 'M', 7, 0, 1, ALL, 1)) {
+        text_colors[1] = 1;
+        draw_text_block(image, 'E', number, 1, 270, set);
+        set_action(pointer.items[0], 0);
+        show_image(image, 0);
+        free_image(image);
+    }
+    use_colors(base_palette);
+}
+
+/* After a level: was it the last one of an episode, and that the last of all? */
+int end_episode(int number, int set)
+{
+    int last = 0;
+    int i;
+
+    for (i = 0; i < episode_count; i++)
+        if (episodes[i].last == number && episodes[i].set == set) {
+            play_effect(26, 1);
+            show_banner(text[47], 100);
+            show_episode_end(episodes[i].number, set);
+            last = episodes[i].is_last;
+        }
+    return last;
+}
+
+void set_score(int points, char *name, int i)
+{
+    scores[i].score = points;
+    copy_string(name, scores[i].name);
+    scores[i].game = game_id;
+}
+
+/* The score goes into the list, but only once for every game */
+void game_over()
+{
+    int place;
+    char s[22];
+    int i;
+    int n = 9;
+
+    show_banner(text[48], 100);
+    free_samples();
+    in_bonus = 0;
+    was_bonus = 0;
+    sprintf(s, "%s: %i", text[50], score);
+    show_banner(s, 100);
+    if (game_id) {
+        for (n = 0; n < 10; n++)
+            if (scores[n].game == game_id)
+                break;
+        if (n == 10)
+            n--;
+    }
+    if (!game_id || scores[n].game != game_id || scores[n].score < score) {
+        for (place = 9; place >= 0; place--)
+            if (scores[place].score > score)
+                break;
+        if (place != 10) {
+            if (++place <= n) {
+                delete scores[n].name;
+                for (i = n; i > place; i--) {
+                    scores[i].name = scores[i - 1].name;
+                    scores[i].score = scores[i - 1].score;
+                    scores[i].game = scores[i - 1].game;
+                }
+                loop_sample(39, volume, ALL);
+                enter_name(s);
+                set_score(score, s, place);
+                free_samples();
+            }
+        }
+    }
+    show_scores(400);
+}
+
+/* The pages of a help text */
+void show_help(int number)
+{
+    int page = help_texts[number].first;
+    int going = 1;
+    int more, less, x, p;
+    char own[768];
+    Image image;
+    char s[256];
+    int stay;
+
+    clear_screen();
+    use_colors(own);
+    fade = 0;
+    fade_dir = 1;
+    do {
+        if (load_image(image, 'M', 7, 0, 1, ALL, 1)) {
+            stay = 1;
+            more = help_texts[number].last != page;
+            less = help_texts[number].first != page;
+            text_colors[1] = 1;
+            draw_text_block(image, 'H', page, 0, 270, help_texts[number].set);
+            sprintf(s, "Page %i of %i", page - help_texts[number].first + 1,
+                    help_texts[number].last - help_texts[number].first + 1);
+            text_colors[1] = 3;
+            draw_text(image, help_texts[number].name, 5, 3);
+            draw_text(image, s, 315 - text_width(s), 3);
+            sprintf(s, "%s%s%s", less ? text[71] : "", text[72], more ? text[73] : "");
+            x = 160 - (text_width(s) >> 1);
+            text_colors[1] = 5;
+            draw_text(image, s, x, 187);
+            do {
+                if (fade_dir == 0) {
+                    read_input(320, 200);
+                    if (button_any || key == ' ')
+                        if (more)
+                            key = 337;
+                        else
+                            key = 27;
+                    switch (key) {
+                    case '+':
+                    case 333:
+                    case 336:
+                    case 337:
+                    case '=':
+                        if (more) {
+                            page++;
+                            stay = 0;
+                            play_effect(3, 1);
+                        } else
+                            play_effect(23, 1);
+                        break;
+                    case 328:
+                    case 329:
+                    case 331:
+                    case '-':
+                        if (less) {
+                            page--;
+                            stay = 0;
+                            play_effect(3, 1);
+                        } else
+                            play_effect(23, 1);
+                        break;
+                    case 27:
+                        fade_dir = -1;
+                        going = 0;
+                        play_effect(5, 1);
+                        break;
+                    case 0:
+                        break;
+                    default:
+                        play_effect(23, 1);
+                        break;
+                    }
+                }
+                for (p = 0; p < 4; p++) {
+                    select_plane(p);
+                    draw_image(image, center_view, 0);
+                }
+                flip_page();
+                update_colors(0);
+                if (!fade)
+                    stay = 0;
+            } while (stay);
+            free_image(image);
+        }
+    } while (going);
+    use_colors(base_palette);
+    read_input(320, 200);
+}
+
+int new_level = 0;
+char save_name[] = "GAME-.SG";
+
+/* The saved games; for saving, the free places too */
+void add_saves(Menu &m, int saving)
+{
+    FILE *f;
+    char *name, *label;
+    int i;
+    int type;
+
+    if (saving)
+        type = 8;
+    else
+        type = 9;
+    for (i = 1; i < 6; i++) {
+        save_name[4] = i + '0';
+        f = fopen(save_name, "rb");
+        if (f) {
+            while (fgetc(f))
+                ;
+            name = read_string(f);
+            add_command(m, name, type, &always, i);
+            fclose(f);
+            delete name;
+        } else if (saving) {
+            label = new char[20];
+            sprintf(label, "%s %i", text[36], i);
+            add_command(m, label, type, &always, i);
+            delete label;
+        }
+    }
+}
+
+/* The levels come from the data file with this description */
+void find_level_set(char *info, char *name)
+{
+    int i, k;
+
+    level_set = ALL;
+    for (k = 0; k < egg_count; k++) {
+        for (i = 0; info[i]; i++)
+            if (info[i] != eggs[k].info[i])
+                break;
+        if (!info[i])
+            level_set = k;
+    }
+    if (level_set == ALL)
+        fatal_error("A required data file isn't loaded", name);
+}
+
+int load_demo(int n)
+{
+    int number, set;
+    char *info, *name;
+    int i;
+
+    set = demos[n].set;
+    number = demos[n].first;
+    if (find_block('R', number, set)) {
+        info = read_string(data_file);
+        name = read_string(data_file);
+        if (*info)
+            find_level_set(info, name);
+        else
+            level_set = set;
+        delete info;
+        delete name;
+        seed = fgetc(data_file);
+        level = fgetc(data_file);
+        demo_drop_count = fgetc(data_file);
+        demo_drops = new Drop[demo_drop_count];
+        if (!demo_drops)
+            fatal_error(out_of_memory, NULL);
+        for (i = 0; i < demo_drop_count; i++) {
+            demo_drops[i].x = read_word(data_file);
+            demo_drops[i].y = read_word(data_file);
+            demo_drops[i].frame = read_word(data_file);
+        }
+        demo_tool_count = fgetc(data_file);
+        demo_tools = new Step[demo_tool_count];
+        if (!demo_tools)
+            fatal_error(out_of_memory, NULL);
+        for (i = 0; i < demo_tool_count; i++) {
+            demo_tools[i].value = fgetc(data_file);
+            demo_tools[i].frame = read_word(data_file);
+        }
+        demo_move_count = fgetc(data_file);
+        demo_moves = new Step[demo_move_count];
+        if (!demo_moves)
+            fatal_error(out_of_memory, NULL);
+        demo_move = 0;
+        for (i = 0; i < demo_move_count; i++) {
+            demo_moves[i].value = fgetc(data_file);
+            demo_moves[i].frame = read_word(data_file);
+        }
+        clear_find();
+        return 1;
+    } else
+        return 0;
+}
+
+int load_any_demo()
+{
+    int n;
+
+    srand(random_seed());
+    score = 0;
+    lives = 5;
+    n = rand() % demo_count;
+    return load_demo(n);
+}
+
+int scores_next = 0;
+
+/* A menu, and what goes on while nobody touches it */
+Item *use_menu(Menu &m, int &chosen, int leave)
+{
+    Item *item;
+    int old, done;
+
+    do {
+        item = run_menu(m, chosen, leave);
+        done = 0;
+        switch (item->type) {
+        case 10:
+            if (scores_next)
+                show_scores(400);
+            else if (load_any_demo()) {
+                load_level();
+                delete level_name;
+                smooth = 5;
+                in_bonus = 0;
+                old = cheats[2];
+                cheats[2] = 0;
+                play_level(1);
+                cheats[2] = old;
+                delete demo_moves;
+                delete demo_drops;
+                delete demo_tools;
+                free_samples();
+            } else
+                show_banner("DEMO MISSING", 100);
+            scores_next = !scores_next;
+            break;
+        case 21:
+            if (load_demo(item->number)) {
+                load_level();
+                delete level_name;
+                smooth = 5;
+                in_bonus = 0;
+                old = cheats[2];
+                cheats[2] = 0;
+                play_level(1);
+                cheats[2] = old;
+                delete demo_moves;
+                delete demo_drops;
+                delete demo_tools;
+                free_samples();
+            } else
+                show_banner("DEMO MISSING", 100);
+            break;
+        default:
+            done = 1;
+            break;
+        }
+    } while (!done);
+    return item;
+}
+
+/* The menus as they are during a game */
+void start_playing()
+{
+    playing = 1;
+    rename_item(main_menu.items[0], text[3]);
+    game_menu.items[0].type = 2;
+    if (new_level)
+        rename_item(game_menu.items[0], text[6]);
+    else
+        rename_item(game_menu.items[0], text[5]);
+}
+
+/* A remark for those who go on with a game that is in the high scores */
+void check_finished(int id)
+{
+    char i;
+
+    for (i = 0; i < 10; i++)
+        if (scores[i].game == id)
+            show_text_page(250, 'H', ALL);
+}
+
+int load_game()
+{
+    int n;
+    Item *item;
+    FILE *f;
+    char *info, *name;
+    char c;
+    Menu m;
+    int with_return;
+    int loaded = 0;
+
+    clear_menu(m);
+    add_title(m, text[34]);
+    add_saves(m, 0);
+    add_command(m, text[33], 15, &always, 0);
+    m.back = 17;
+    item = use_menu(m, n, 1);
+    if (item->type != 15) {
+        save_name[4] = item->number + '0';
+        f = fopen(save_name, "rb");
+        if (f) {
+            with_return = 0;
+            do {
+                c = fgetc(f);
+                if (c == '2')
+                    with_return = 1;
+            } while (c);
+            delete read_string(f);
+            info = read_string(f);
+            name = read_string(f);
+            find_level_set(info, name);
+            free_levels = eggs[level_set].free_levels;
+            delete info;
+            delete name;
+            game_id = read_word(f);
+            score = read_word(f);
+            next_life = read_word(f);
+            level = fgetc(f);
+            lives = fgetc(f);
+            new_level = fgetc(f);
+            if (with_return)
+                return_level = fgetc(f);
+            start_playing();
+            loaded = 1;
+            check_finished(game_id);
+            fclose(f);
+        }
+    }
+    free_menu(m);
+    return loaded;
+}
+
+/* Type into a line of the menu. The last character of the text is the cursor. */
+int type_text(char *s, int line, int can_cancel)
+{
+    char p, length;
+    int ok = 1;
+    char *c;
+    int known = 0;
+
+    outportb(0x3c8, 0);
+    outportb(0x3c9, 0);
+    outportb(0x3c9, 0);
+    outportb(0x3c9, 0);
+    do {
+        pulse_step++;
+        pulse_step &= 15;
+        read_input(320, 200);
+        if (fade_dir != -1 && key && key < 256) {
+            length = strlen(s);
+            key = toupper(key);
+            if (key == 13) {
+                if (length > 1) {
+                    fade_dir = -1;
+                    s[length - 1] = 0;
+                    play_effect(3, 1);
+                } else
+                    play_effect(23, 1);
+            } else if (key == 8) {
+                if (length > 1) {
+                    s[length - 2] = '`';
+                    s[length - 1] = 0;
+                    play_effect(8, 1);
+                } else
+                    play_effect(23, 1);
+            } else if (key == 27 && can_cancel) {
+                fade_dir = -1;
+                ok = 0;
+                play_effect(15, 1);
+            } else {
+                known = 0;
+                c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ,.!'-?/:";
+                do {
+                    if (*c == key) {
+                        known = 1;
+                        break;
+                    } else if (*c == 0)
+                        break;
+                    c++;
+                } while (!known);
+                if (known) {
+                    if (length < 20) {
+                        s[length - 1] = key;
+                        s[length] = '`';
+                        s[length + 1] = 0;
+                        play_effect(18, 1);
+                    }
+                } else
+                    play_effect(23, 1);
+            }
+        }
+        if (pulsing)
+            draw_big_text(s, big_font, menu_top + (line << 3) + (line << 4) + 42, world, 0, pulse[pulse_step]);
+        else
+            draw_big_text(s, big_font, menu_top + (line << 3) + (line << 4) + 42, world, 0, pulse[2]);
+        for (p = 0; p < 4; p++) {
+            select_plane(p);
+            draw_full();
+        }
+        flip_page();
+        update_colors(0);
+    } while (fade);
+    free_image(background);
+    free_image(world);
+    free_anim(big_font);
+    use_colors(base_palette);
+    return ok;
+}
+
+void enter_name(char *s)
+{
+    int n;
+    Menu m;
+
+    clear_menu(m);
+    add_title(m, text[0]);
+    add_command(m, text[60], 11, &always, 0);
+    sprintf(s, "%s: %u", text[50], score);
+    add_command(m, s, 11, &never, 0);
+    m.back = 7;
+    use_menu(m, n, 0);
+    strcpy(s, "`");
+    type_text(s, n, 0);
+    free_menu(m);
+}
+
+void check_code(char *name, char *code, int show)
+{
+    char right[8];
+    unsigned long sum = 0x8f12;
+    unsigned long step = 0x30a8;
+    char letters[28] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ ";
+    int i;
+    char c;
+    int k, found;
+
+    for (i = 0; name[i]; i++) {
+        c = name[i];
+        found = -1;
+        for (k = 0; letters[k]; k++)
+            if (letters[k] == c)
+                found = k;
+        if (found != -1) {
+            sum += step * (found + 1);
+            sum %= 65530;
+            step += 0x6b0b;
+            step %= 0x406c;
+        }
+    }
+    sum++;
+    sprintf(right, "%06u", (unsigned)sum);
+    if (registered) {
+        registered = 0;
+        delete owner;
+    }
+    if (!strcmp(code, right) && strcmp(name, "MR. BLACK")) {
+        if (show)
+            show_banner(text[57], 100);
+        registered = 1;
+        copy_string(name, owner);
+        owner_code = (unsigned)sum + 1;
+    } else if (show) {
+        show_banner(text[58], 100);
+        show_banner(text[59], 100);
+    } else
+        cprintf("Invalid registration details...\r\n");
+}
+
+void enter_code()
+{
+    int n, was_playing;
+    Menu m;
+    char name[22];
+    char code[22];
+    int ok;
+
+    clear_menu(m);
+    add_title(m, text[56]);
+    add_command(m, text[60], 11, &always, 0);
+    add_command(m, text[33], 15, &always, 0);
+    m.back = 7;
+    was_playing = playing;
+    playing = 1;
+    use_menu(m, n, 0);
+    if (m.items[n].type == 11) {
+        strcpy(name, "`");
+        ok = type_text(name, n, 1);
+    } else
+        ok = 0;
+    free_menu(m);
+    if (ok) {
+        clear_menu(m);
+        add_title(m, text[56]);
+        add_command(m, text[61], 11, &always, 0);
+        add_command(m, text[33], 15, &always, 0);
+        m.back = 7;
+        use_menu(m, n, 0);
+        if (m.items[n].type == 11) {
+            strcpy(code, "`");
+            ok = type_text(code, n, 0);
+        } else
+            ok = 0;
+        free_menu(m);
+        if (ok)
+            check_code(name, code, 1);
+    }
+    if (!ok)
+        show_banner("ABORTED", 100);
+    playing = was_playing;
+}
+
+void save_game()
+{
+    int n;
+    Item *item;
+    FILE *f;
+    int ok;
+    Menu m;
+    char name[22];
+
+    clear_menu(m);
+    add_title(m, text[35]);
+    add_saves(m, 1);
+    add_command(m, text[33], 15, &always, 0);
+    m.back = 7;
+    item = use_menu(m, n, 0);
+    if (item->type != 15) {
+        _fstrcpy(name, m.items[n].text);
+        _fstrcpy(name + strlen(name), "`");
+        ok = type_text(name, n, 1);
+        if (ok) {
+            save_name[4] = item->number + '0';
+            f = fopen(save_name, "wb");
+            if (f) {
+                fprintf(f, "Ducks Saved Game v1.2");
+                fputc(0, f);
+                write_string(f, name);
+                write_string(f, eggs[level_set].info);
+                write_string(f, eggs[level_set].name);
+                if (!game_id) {
+                    last_game_id++;
+                    game_id = last_game_id;
+                }
+                write_word(game_id, f);
+                write_word(score, f);
+                write_word(next_life, f);
+                fputc(level, f);
+                fputc(lives, f);
+                fputc(new_level, f);
+                fputc(return_level, f);
+                fclose(f);
+            } else
+                show_banner(text[37], 100);
+        } else
+            show_banner(text[38], 100);
+    }
+    free_menu(m);
+}
+
+/* 320 x 200, or 360 x 240 with a frame around what needs only 320 x 200 */
+void init_screen(int mode)
+{
+    set_video_mode(0x13);
+    outportb(0x3c4, 4);
+    outportb(0x3c5, 6);
+    outportb(0x3d4, 0x14);
+    outportb(0x3d5, 0);
+    outportb(0x3d4, 0x17);
+    outportb(0x3d5, 0xe3);
+    if (mode) {
+        outpw(0x3d4, 0x2c11);
+        outportb(0x3c2, 0xe7);
+        outpw(0x3d4, 0x6b00);
+        outpw(0x3d4, 0x5901);
+        outpw(0x3d4, 0x5a02);
+        outpw(0x3d4, 0x8e03);
+        outpw(0x3d4, 0x5e04);
+        outpw(0x3d4, 0x8a05);
+        outpw(0x3d4, 0x2d13);
+        outpw(0x3d4, 0x8e11);
+        outpw(0x3d4, 0x2c11);
+        outpw(0x3d4, 0x0d06);
+        outpw(0x3d4, 0x3e07);
+        outpw(0x3d4, 0xea10);
+        outpw(0x3d4, 0xac11);
+        outpw(0x3d4, 0xdf12);
+        outpw(0x3d4, 0xe715);
+        outpw(0x3d4, 0x0616);
+        screen_width = 360;
+        screen_height = 240;
+        put_dot = put_pixel_wide;
+        screen_left = 20;
+    } else {
+        screen_width = 320;
+        screen_height = 200;
+        put_dot = put_pixel;
+        screen_left = 0;
+    }
+    wide = mode;
+    set_view(panel_view, screen_height - 40, screen_height, screen_left, screen_left + 320);
+    set_view(center_view, (screen_height >> 1) - 100, (screen_height >> 1) + 100, screen_left, screen_left + 320);
+    set_view(full_view, 0, screen_height, 0, screen_width);
+}
+
+/* Go from menu to menu, and play */
+void main_loop(Menu *m)
+{
+    Item *item;
+    int n;
+    char own[768];
+    char s[32];
+    int going = 1;
+
+    do {
+        item = use_menu(*m, n, 1);
+        switch (item->type) {
+        case 18:
+            m = item->next;
+            break;
+        case 4:
+            going = 0;
+            break;
+        case 12:
+        case 13:
+            clear_screen();
+            init_screen(item->type == 13);
+            black_out(0, 0);
+            m = &display_menu;
+            break;
+        case 20:
+            if (buttons[0] == buttons[1] || buttons[0] == buttons[2] || buttons[1] == buttons[2])
+                show_banner(text2[9], 200);
+            else
+                m = &control_menu;
+            break;
+        case 5:
+            save_game();
+            m = &game_menu;
+            break;
+        case 14:
+            enter_code();
+            break;
+        case 7:
+            show_help(item->number);
+            break;
+        case 6:
+            load_game();
+            m = &game_menu;
+            break;
+        case 1:
+            in_bonus = 0;
+            return_level = 0;
+            m = &game_menu;
+            level = episodes[item->number].first;
+            level_set = episodes[item->number].set;
+            free_levels = eggs[level_set].free_levels;
+            new_level = 1;
+            lives = 5;
+            score = 0;
+            next_life = 5000;
+            start_playing();
+        case 2:
+            do {
+                if (in_bonus) {
+                    play_effect(41, 1);
+                    show_banner(text[40], 200);
+                }
+                while (show_level(new_level))
+                    ;
+                smooth = 2;
+                if (free_levels < level && !registered && !in_bonus) {
+                    free_level();
+                    show_text_page(252, 'H', ALL);
+                    m = &main_menu;
+                    game_over();
+                    reset_menus();
+                } else if (play_level(0)) {
+                    if (!in_bonus && !was_bonus) {
+                        new_level = 1;
+                        play_effect(2, 1);
+                        show_picture('M', 2, 50, ALL);
+                        show_totals();
+                        if (score > next_life) {
+                            lives++;
+                            play_effect(32, 1);
+                            show_banner(text[46], 100);
+                            next_life += 5000;
+                        }
+                        free_samples();
+                        if (end_episode(level, level_set)) {
+                            if (level_set == 0) {
+                                use_colors(own);
+                                show_launch();
+                                loop_sample(74, volume, ALL);
+                                show_shore();
+                                show_curtain();
+                                show_still();
+                                free_samples();
+                                show_flashes();
+                                loop_sample(74, volume, ALL);
+                                show_farewell();
+                                free_samples();
+                                black_out(0, 0);
+                                read_input(320, 200);
+                                use_colors(base_palette);
+                            }
+                            m = &main_menu;
+                            game_over();
+                            reset_menus();
+                        } else
+                            level++;
+                    }
+                } else {
+                    new_level = 0;
+                    if (!cheats[3])
+                        lives--;
+                    sprintf(s, "%s: %i", text[53], lives);
+                    show_banner(s, 100);
+                    free_samples();
+                    if (!lives) {
+                        m = &main_menu;
+                        play_effect(22, 1);
+                        show_picture('M', 6, 50, ALL);
+                        game_over();
+                        reset_menus();
+                    }
+                }
+                if (playing)
+                    start_playing();
+            } while (in_bonus || was_bonus);
+            break;
+        case 3:
+            game_over();
+            reset_menus();
+            m = &main_menu;
+            break;
+        }
+    } while (going);
+}
+
+/* The animations and what is known about every action */
+void load_actions()
+{
+    int count, length;
+    char main_egg;
+    int i, k;
+
+    if (!find_block('G', 0, ALL))
+        fatal_error("No animation data", NULL);
+    count = read_word(data_file);
+    if (count > 111)
+        fatal_error("Too many animations", NULL);
+    for (i = 0; i < count; i++) {
+        length = read_word(data_file);
+        frames[i] = new unsigned[length + 1];
+        for (k = 0; k < length; k++)
+            frames[i][k] = read_word(data_file);
+        frames[i][length] = 999;
+        reach[i] = fgetc(data_file);
+        fall_kind[i] = fgetc(data_file);
+        tool_name[i] = fgetc(data_file);
+        traits[i] = fgetc(data_file);
+        next_action[i] = read_word(data_file);
+    }
+    clear_find();
+    main_egg = block_egg;
+    data_version = eggs[main_egg].version;
+    for (i = 0; i < egg_count; i++)
+        if (find_block('Z', ALL, i)) {
+            eggs[i].kind = fgetc(data_file) - '0';
+            clear_find();
+        } else
+            eggs[i].kind = 1;
+    for (i = 0; i < egg_count; i++)
+        switch (eggs[main_egg].kind) {
+        case 2:
+            eggs[i].in_play = main_egg == i;
+            break;
+        default:
+            eggs[i].in_play = eggs[i].kind == 0 || main_egg == i;
+        }
+}
+
+/* Never allocated: the names go to 0000:0000, over the first interrupt vectors */
+char **egg_files = NULL;
+int egg_file_count = 0;
+
+inline void add_egg_file(char *name, char **list, char *complaint)
+{
+    if (*name)
+        if (egg_file_count < 5) {
+            copy_string(name, list[egg_file_count]);
+            egg_file_count++;
+        } else if (complaint)
+            fatal_error(complaint, NULL);
+}
+
+/* The data files are listed after [EGGS] */
+void read_ini(char *path)
+{
+    FILE *f;
+    int in_list = 0;
+    char line[256];
+    int i, more;
+
+    f = fopen(path, "rt");
+    if (f) {
+        while (!feof(f)) {
+            more = 1;
+            for (i = 0; more; i++) {
+                if (i == 255)
+                    fatal_error("Line too long in INI file", NULL);
+                line[i] = fgetc(f);
+                if (line[i] == '/')
+                    line[i] = '\\';
+                if (line[i] == '\n' || feof(f)) {
+                    more = 0;
+                    line[i] = 0;
+                }
+            }
+            if (line[0] == '[')
+                in_list = !strcmp("[EGGS]", line);
+            else if (in_list)
+                add_egg_file(line, egg_files, "Can't load that many eggs");
+        }
+        fclose(f);
+    }
+}
+
+char *settings_name = "settings.dat";
+
+int read_settings()
+{
+    FILE *f;
+    char c;
+    char s[20];
+    int i, old;
+
+    last_game_id = 0;
+    f = fopen(settings_name, "rb");
+    if (f) {
+        old = 1;
+        do {
+            c = fgetc(f);
+            if (c == '!')
+                old = 0;
+        } while (c);
+        if (old)
+            printf("Old %s format! Converting file...\n\n", settings_name);
+        for (i = 0; i < 6; i++)
+            options[i] = fgetc(f);
+        if (old) {
+            buttons[0] = !options[2];
+            buttons[1] = 2;
+            buttons[2] = options[2];
+        } else
+            for (i = 0; i < 3; i++)
+                buttons[i] = fgetc(f);
+        for (i = 0; i < 3 - old; i++)
+            levels[i] = fgetc(f);
+        registered = fgetc(f);
+        if (registered) {
+            owner = read_string(f);
+            owner_code = read_word(f);
+            sprintf(s, "%06u", owner_code - 1);
+            check_code(owner, s, 0);
+        }
+        for (i = 0; i < 10; i++) {
+            delete scores[i].name;
+            scores[i].score = read_word(f);
+            scores[i].name = read_string(f);
+            scores[i].game = read_word(f);
+            if (scores[i].game > last_game_id)
+                last_game_id = scores[i].game;
+        }
+        fclose(f);
+        return 1;
+    } else
+        return 0;
+}
+
+/* The saved games have numbers too */
+void find_last_game()
+{
+    unsigned n;
+    FILE *f;
+    unsigned id;
+
+    for (n = 1; n < 6; n++) {
+        save_name[4] = n + '0';
+        f = fopen(save_name, "rb");
+        if (f) {
+            while (fgetc(f))
+                ;
+            delete read_string(f);
+            delete read_string(f);
+            delete read_string(f);
+            id = read_word(f);
+            if (id > last_game_id)
+                last_game_id = id;
+            fclose(f);
+        }
+    }
+}
+
+void write_settings()
+{
+    FILE *f;
+    int i;
+
+    f = fopen(settings_name, "wb");
+    if (f) {
+        fprintf(f, "!");
+        fputc(0, f);
+        for (i = 0; i < 6; i++)
+            fputc(options[i], f);
+        for (i = 0; i < 3; i++)
+            fputc(buttons[i], f);
+        for (i = 0; i < 3; i++)
+            fputc(levels[i], f);
+        fputc(registered, f);
+        if (registered) {
+            write_string(f, owner);
+            write_word(owner_code, f);
+        }
+        for (i = 0; i < 10; i++) {
+            write_word(scores[i].score, f);
+            write_string(f, scores[i].name);
+            write_word(scores[i].game, f);
+        }
+        fclose(f);
+    }
+}
+
+void start_up()
+{
+    int mouse_buttons;
+    int i, k;
+
+    textcolor(7);
+    textbackground(0);
+    clrscr();
+    textcolor(15);
+    cprintf("DUCKS v1.21\r\n\r\n");
+    for (k = 0; k < 3; k++) {
+        messages[k] = new Image;
+        messages[k]->width = 316;
+        messages[k]->height = 15;
+        create_image(*messages[k], 0, 0, 0, 1);
+    }
+    mouse_buttons = init_mouse();
+    if (!mouse_buttons)
+        fatal_error("No mouse driver", NULL);
+    cprintf("%i button mouse found\r\n\r\n", mouse_buttons);
+    for (i = 0; i < 10; i++)
+        set_score((10 - i) * 1000, "TIM FURNISH", i);
+    read_ini("EGGS.INI");
+    if (!egg_file_count)
+        add_egg_file("EGGS\\MAIN.EGG", egg_files, NULL);
+    read_settings();
+    textcolor(7);
+    cprintf("Registered to: ");
+    textcolor(registered ? 15 : 0x8f);
+    cprintf("%s\r\n\r\n", registered ? owner : "UNREGISTERED");
+    alloc_eggs(egg_file_count);
+    for (i = 0; i < egg_file_count; i++) {
+        if (!open_egg(egg_files[i]) && !i)
+            fatal_error("Couldn't load primary data file", NULL);
+        delete egg_files[i];
+    }
+    load_all_texts();
+    init_char_index();
+    load_font();
+    load_anim(0, 'S', sprites, ALL);
+    load_actions();
+    build_index();
+    build_menus();
+    init_list(pointer, 1);
+    add_thing(pointer, 0, 0, 20, 5);
+    reset_menus();
+    print_line();
+    textcolor(15);
+    cprintf("Press ESC to skip sound check, any other key to continue...");
+    print_line();
+    do
+        read_input(320, 200);
+    while (!key);
+    if (key == 27)
+        sound_on_card = 0;
+    else {
+        printf("\n");
+        sound_on_card = init_sound();
+        set_rate(11000);
+        print_line();
+        textcolor(15);
+        cprintf("Press a key to begin...");
+        print_line();
+        do
+            read_input(320, 200);
+        while (!key);
+    }
+}
+
+int on_break()
+{
+    return 1;
+}
+
+void main()
+{
+    ctrlbrk(on_break);
+    start_up();
+    init_screen(wide);
+    graphics_on = 1;
+    black_out(0, 0);
+    read_input(320, 200);
+    find_last_game();
+    show_banner("", 100);
+    show_notices();
+    play_effect(43, 1);
+    show_picture('M', 5, 50, ALL);
+    show_banner(text[39], 100);
+    play_effect(40, 1);
+    show_picture('M', 8, 100, ALL);
+    if (!registered)
+        show_banner(text[62], 100);
+    play_effect(11, 1);
+    main_loop(&main_menu);
+    if (!registered) {
+        show_picture('M', 100, 250, ALL);
+        show_picture('M', 101, 250, ALL);
+        show_picture('M', 102, 250, ALL);
+        show_help(2);
+    }
+    show_picture('M', 103, 250, ALL);
+    free_samples();
+    set_video_mode(3);
+    write_settings();
+    close_eggs();
+    clrscr();
+}
