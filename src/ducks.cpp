@@ -26,7 +26,7 @@ char fall_kind[111] = {0};
 char tool_name[111] = {0};
 char traits[111] = {0};
 int next_action[111] = {0};
-int options[6] = {1, 0, 0, 1, 1, 0};
+int options[6] = {1, 1, 0, 1, 1, 0};
 char *out_of_memory = "Out of memory";
 char cheat_count = 0;
 int cheats[10] = {0};
@@ -91,8 +91,8 @@ signed char fade_dir = 0;
 int fade_from = 0;
 char walk_time = 0;
 char walk_frame = 0;
-char wave[32] = {1, 1, 2, 3, 4, 6, 8, 10, 12, 13, 14, 15, 15, 16, 16, 16,
-                 15, 15, 14, 13, 12, 10, 8, 6, 4, 3, 2, 1, 1, 1, 0, 0};
+char wave[32] = {0, 0, 0, 1, 1, 2, 3, 4, 6, 8, 10, 12, 13, 14, 15, 15,
+                 16, 16, 16, 15, 15, 14, 13, 12, 10, 8, 6, 4, 3, 2, 1, 1};
 char wave_start = 0;
 char wave_speed = 1;
 char char_index[256] = {0};

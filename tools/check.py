@@ -10,6 +10,9 @@ the original. What the linker fills in is checked, not ignored:
   * a name of a variable must stand for one address in the whole program, and for the
     one in the names file if it is there
   * segment words must be relocations in the original too
+The contents of the module's data (variables, texts, constants) are compared at the
+place that the code uses, and the pointers in them. _BSS has no contents: the startup
+code clears it, and what the unpacked image holds there is left over from the packer.
 Stubs (`STUB(name)` in the source) are counted as open. -d shows a function's
 differences side by side.
 """
@@ -104,6 +107,41 @@ def compare(pr, o, si, name, a, b, x, frame, private):
     return err
 
 
+def compare_data(pr, m, o, frame):
+    """the module's data segments against the original: [text], bytes compared"""
+    im = pr.im; g = im.data; out = []; count = 0; bases = {}
+    for (n, priv), b in ((k, v) for k, v in pr.seen.items() if len(k) == 2 and k[1] == m):
+        if len(b) == 1: bases[n] = im.dgbase + next(iter(b))
+    for (_, n, priv), b in ((k, v) for k, v in pr.seen.items() if len(k) == 3 and k[2] == m):
+        if len(b) == 1 and n not in bases and n != "DGROUP" and not n.endswith("_TEXT"): bases[n] = next(iter(b)) * 16
+    pubs = {off: n for n, k, off in o.pubs if o.segs[k]["name"].endswith("_TEXT")}
+    for si, s in enumerate(o.segs):
+        if s["name"].endswith(("_TEXT", "_BSS")) or not s["length"]: continue   # _BSS has no contents in the EXE
+        if s["name"] not in bases: out.append("%s (%d bytes): place unknown, not compared" % (s["name"], s["length"])); continue
+        base = bases[s["name"]]; d = bytes(s["data"]).ljust(s["length"], b"\0"); skip = set(); mine = set()
+        for r in (r for r in o.refs if r["seg"] == si):
+            at = r["at"]; v = (struct.unpack_from("<H", d, at)[0] + r["disp"]) & 0xFFFF if r["loc"] in (1, 3, 5) else 0
+            n = {0: 1, 1: 2, 2: 2, 3: 4, 5: 2}[r["loc"]]; skip.update(range(at, at + n)); q = base + at
+            if r["loc"] in (2, 3): mine.add(q + n - 2)
+            tn = o.segs[r["target"]]["name"] if r["kind"] == 0 else None
+            if tn and tn.endswith("_TEXT"): want = (sym(pr, pubs[v]) - frame * 16) & 0xFFFF if v in pubs and sym(pr, pubs[v]) else None; ws = frame
+            elif tn in bases and bases[tn] >= im.dgbase: want = (bases[tn] - im.dgbase + v) & 0xFFFF; ws = im.dgbase // 16
+            elif tn in bases: want = v; ws = bases[tn] // 16
+            else: want = ws = None
+            if want is None: out.append("%s+%x: pointer to %s not checked" % (s["name"], at, r["target"])); continue
+            if r["loc"] in (1, 3, 5) and im.w(q) != want: out.append("%s+%x (%04x): pointer %04x, original %04x" % (s["name"], at, q - im.dgbase & 0xFFFF, want, im.w(q)))
+            if r["loc"] in (2, 3) and im.w(q + n - 2) != ws: out.append("%s+%x: segment %04x, original %04x" % (s["name"], at, ws, im.w(q + n - 2)))
+        rel = {q for q in im.rel if base - 1 <= q < base + len(d)}
+        if rel != mine: out.append("%s: relocations differ at %s" % (s["name"], [hex(q - base) for q in sorted(rel ^ mine)][:8]))
+        k = 0
+        while k < len(d):
+            if k not in skip and d[k] != (g[base + k] if base + k < len(g) else 0):
+                out.append("%s+%x (%04x): %r, original %r" % (s["name"], k, (base + k - im.dgbase) & 0xFFFF, d[k:k + 24], bytes(g[base + k:base + k + 24]))); k += 24; continue
+            k += 1
+        count += len(d)
+    return out, count
+
+
 def listing(o, si, a, b):
     from capstone import Cs, CS_ARCH_X86, CS_MODE_16
     s = o.segs[si]; d = bytes(s["data"]); out = []; p = a; refs = {r["at"]: r for r in o.refs if r["seg"] == si}
@@ -142,12 +180,13 @@ def diff(pr, o, si, name, a, b, x):
 
 
 def check(mods, verbose=False, show=None):
-    progs = {}; good = {}; bad = 0; stubs = 0; total = {}
+    progs = {}; good = {}; bad = 0; stubs = 0; total = {}; objs = {}
     for m in mods:
         p, frame = MODULES[m]; pr = progs.setdefault(p, Program(p) if p not in progs else progs[p])
         path = os.path.join(B, m.upper() + ".OBJ")
         if not os.path.exists(path): print("NO OBJ", m); bad += 1; continue
         o = omf.Obj(open(path, "rb").read())
+        objs[m] = (pr, o, frame)
         si = next(k for k, s in enumerate(o.segs) if s["name"].endswith("_TEXT"))
         ps = sorted((off, n) for n, k, off in o.pubs if k == si); last = -1
         L = o.segs[si]["length"]
@@ -184,10 +223,14 @@ def check(mods, verbose=False, show=None):
             used.setdefault(base, set()).add(c)
         for b, ns in used.items():
             if len(ns) > 1: places += 1; print("ADR %s: address %04x has names %s" % (pn, b, sorted(ns)))
+    db = 0; bd = 0
+    for m, (pr, o, frame) in objs.items():
+        e, n = compare_data(pr, m, o, frame); db += n; bd += len(e)
+        for t in e: print("DAT %s: %s" % (m, t))
     tf = sum(v[0] for v in total.values()); tb = sum(v[1] for v in total.values())
-    print("%d of %d functions byte-exact, %d of %d bytes; %d bad, %d stubs; %d external names, %d address faults" %
-          (len(good), tf, sum(good.values()), tb, bad, stubs, names, places))
-    return not bad and not places
+    print("%d of %d functions byte-exact, %d of %d bytes; %d bad, %d stubs; %d external names, %d address faults; data: %d bytes, %d faults" %
+          (len(good), tf, sum(good.values()), tb, bad, stubs, names, places, db, bd))
+    return not bad and not places and not bd
 
 
 if __name__ == "__main__":
