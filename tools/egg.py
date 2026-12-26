@@ -8,7 +8,7 @@
 
 Every block must end exactly where the next one starts; that is the test of the notes.
 """
-import os, struct, sys
+import os, struct, sys, zlib
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
@@ -45,9 +45,9 @@ def picture(r):
 def anim(r):
     fr = []
     for _ in range(r.w()):
-        w, h = r.b(), r.b(); ox, oy = r.b(), r.b(); fr.append((w, h, ox, oy)); r.raw(w * h)
-    n, first = r.b(), r.b(); r.raw(n * 3)
-    return dict(frames=fr, colors=n, first_color=first)
+        w, h = r.b(), r.b(); ox, oy = r.b(), r.b(); fr.append((w, h, ox, oy, zlib.crc32(r.raw(w * h))))
+    n, first = r.b(), r.b()
+    return dict(frames=fr, colors=n, first_color=first, palette=r.raw(n * 3))
 
 
 def font(r):
@@ -58,7 +58,7 @@ def font(r):
             c = r.b()
             if not c: break
             cs.append(c)
-        r.raw(w * h); out.append((w, h, cs.decode("cp437")))
+        out.append((w, h, cs.decode("cp437"), zlib.crc32(r.raw(w * h))))
     return out
 
 
@@ -100,7 +100,7 @@ def actions(r):
 def block(k, n, r):
     if k in "ABJMQTW": return picture(r)
     if k in "DEHY": return [r.s() for _ in range(r.b())]
-    if k == "X": s = r.w(); return dict(samples=len(r.raw(s)))
+    if k == "X": s = r.w(); return dict(samples=s, crc=zlib.crc32(r.raw(s)))
     return {"S": anim, "C": anim, "F": font, "L": level, "R": demo, "G": actions}[k](r) if k != "Z" else info(r, n)
 
 

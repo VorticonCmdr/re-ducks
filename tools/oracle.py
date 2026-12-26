@@ -104,8 +104,9 @@ class Machine:
     # -- running
     def go(self, limit=0):
         self.why = None
-        self.u.emu_start(self.r(CS) * 16 + self.r(IP), 0x10FFFF, count=limit)
+        self.u.emu_start(self.r(CS) * 16 + self.r(IP), 0x10FFFF, timeout=90 * 10**6, count=limit)
         if self.error: raise self.error
+        if not self.why: raise Halt("no end after 90 seconds, at %04x:%04x" % (self.r(CS) - BASE, self.r(IP)))
         return self.why
 
     def run_to(self, name):
@@ -306,6 +307,11 @@ TRACES = {"main": TITLES, **{"demo%d%s" % (n, w[1:]): "demo %d %s" % (n, w) for 
 
 
 def trace(name):
+    try: return trace_of(name)
+    except Exception as x: raise RuntimeError("%s: %r" % (name, x)) from None      # an error that can travel between processes
+
+
+def trace_of(name):
     a = TRACES[name].split(); wide = "-wide" in a
     lines = play_main(int(a[1]), a[2:], wide)[1] if a[0] == "main" else play_demo(int(a[1]), wide)[1]
     return name, ("\n".join(lines) + "\n").encode()

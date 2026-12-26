@@ -2,3 +2,6 @@
 name = "ducks-core"
 version = "0.1.0"
 edition = "2021"
+
+[dev-dependencies]
+flate2 = "1"

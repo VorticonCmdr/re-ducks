@@ -23,14 +23,44 @@ pub struct Input {
     pub keys: Vec<u16>,
 }
 
+/// Where the game and the page meet
+#[derive(Default)]
 pub struct Machine {
-    pub video: Video,
+    /// The visible picture: a byte for each pixel, and 256 colours of 3 x 6 bits
+    pub picture: Vec<u8>,
+    pub colors: Vec<u8>,
+    pub width: i32,
+    pub height: i32,
+    /// How long it stays, in seconds
+    pub duration: f64,
     pub input: Input,
-    /// Setting for the speed, 0 to 31; the original waits 31 - speed milliseconds in every picture
-    pub speed: u8,
+    /// Sounds to start: number and index
+    pub sounds: Vec<(i16, i16)>,
 }
 
 pub type Shared = Rc<RefCell<Machine>>;
+
+impl Machine {
+    /// The picture stays for whole screen periods that cover the original's delay of 31 - speed
+    /// milliseconds. The time a real computer needed for drawing is not counted.
+    pub fn publish(&mut self, video: &Video, speed: u8) {
+        self.picture = video.page(video.page_shown);
+        self.colors = video.dac.to_vec();
+        (self.width, self.height) = (video.width, video.height);
+        let hz = video.refresh();
+        let delay = 31u8.saturating_sub(speed) as f64 / 1000.0;
+        self.duration = ((delay * hz).floor() + 1.0) / hz;
+    }
+
+    /// Red, green, blue, opaque
+    pub fn to_rgba(&self, out: &mut Vec<u8>) {
+        out.clear();
+        for &c in &self.picture {
+            out.extend(self.colors[c as usize * 3..][..3].iter().map(|v| v << 2 | v >> 4));
+            out.push(255);
+        }
+    }
+}
 
 struct NextPicture(bool);
 
@@ -45,9 +75,8 @@ impl Future for NextPicture {
     }
 }
 
-pub async fn flip_page(machine: &Shared) {
-    NextPicture(false).await;
-    machine.borrow_mut().video.swap_pages();
+pub fn next_picture() -> impl Future<Output = ()> {
+    NextPicture(false)
 }
 
 pub struct Runner {
@@ -56,13 +85,9 @@ pub struct Runner {
 }
 
 impl Runner {
-    pub fn new<F: Future<Output = ()> + 'static>(wide: bool, game: impl FnOnce(Shared) -> F) -> Self {
-        let machine = Rc::new(RefCell::new(Machine { video: Video::new(wide), input: Input::default(), speed: 29 }));
+    pub fn new<F: Future<Output = ()> + 'static>(game: impl FnOnce(Shared) -> F) -> Self {
+        let machine = Shared::default();
         Runner { game: Some(Box::pin(game(machine.clone()))), machine }
-    }
-
-    pub fn test_card(wide: bool) -> Self {
-        Self::new(wide, crate::test_card::run)
     }
 
     /// Run up to the next wait. False when the game has ended.
@@ -73,15 +98,6 @@ impl Runner {
         }
         self.game.is_some()
     }
-
-    /// How long the visible picture stays, in seconds: whole screen periods that cover the
-    /// original's delay. The time a real computer needed for drawing is not counted.
-    pub fn duration(&self) -> f64 {
-        let m = self.machine.borrow();
-        let hz = m.video.refresh();
-        let delay = (31 - m.speed.min(31)) as f64 / 1000.0;
-        ((delay * hz).floor() + 1.0) / hz
-    }
 }
 
 #[cfg(test)]
@@ -90,18 +106,22 @@ mod tests {
 
     #[test]
     fn colours_after_the_flip_belong_to_the_new_picture() {
-        let mut r = Runner::new(false, |m| async move {
-            m.borrow_mut().video.put_dot(0, 0, 1);
-            flip_page(&m).await;
-            m.borrow_mut().video.dac[3] = 63;
-            flip_page(&m).await;
+        let mut r = Runner::new(|m| async move {
+            let mut v = Video::new(false);
+            v.put_dot(0, 0, 1);
+            for red in [63, 0] {
+                m.borrow_mut().publish(&v, 29);
+                next_picture().await;
+                v.swap_pages();
+                v.dac[3] = red;
+            }
         });
         let mut px = vec![];
         assert!(r.frame());
-        r.machine.borrow().video.to_rgba(&mut px);
+        r.machine.borrow().to_rgba(&mut px);
         assert_eq!(px[..4], [0, 0, 0, 255]);
         assert!(r.frame());
-        r.machine.borrow().video.to_rgba(&mut px);
+        r.machine.borrow().to_rgba(&mut px);
         assert_eq!(px[..4], [255, 0, 0, 255]);
         assert!(!r.frame());
         assert!(!r.frame());
@@ -109,13 +129,13 @@ mod tests {
 
     #[test]
     fn speed() {
-        let r = Runner::test_card(false);
-        let periods = |s: u8| {
-            r.machine.borrow_mut().speed = s;
-            (r.duration() * r.machine.borrow().video.refresh()).round() as i32
+        let periods = |wide, speed| {
+            let (v, mut m) = (Video::new(wide), Machine::default());
+            m.publish(&v, speed);
+            (m.duration * v.refresh()).round() as i32
         };
-        assert_eq!([periods(31), periods(29), periods(16), periods(0)], [1, 1, 2, 3]);
-        assert!((r.machine.borrow().video.refresh() - 70.086).abs() < 0.01);
-        assert!((Runner::test_card(true).machine.borrow().video.refresh() - 59.98).abs() < 0.01);
+        assert_eq!([31, 29, 16, 0].map(|s| periods(false, s)), [1, 1, 2, 3]);
+        assert!((Video::new(false).refresh() - 70.086).abs() < 0.01);
+        assert!((Video::new(true).refresh() - 59.98).abs() < 0.01);
     }
 }

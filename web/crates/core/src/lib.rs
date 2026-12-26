@@ -1,7 +1,12 @@
 //! Ducks, without anything that belongs to a browser.
+pub mod egg;
+pub mod game;
 pub mod host;
+pub mod image;
+pub mod palette;
 pub mod rng;
-mod test_card;
+pub mod text;
 pub mod video;
+pub mod viewer;
 
 pub use host::{Input, Runner};

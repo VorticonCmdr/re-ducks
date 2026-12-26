@@ -6,3 +6,7 @@ members = ["crates/core", "crates/wasm"]
 opt-level = 3
 lto = true
 panic = "abort"
+
+# Tests go through thousands of pictures. Overflow checks stay on.
+[profile.dev]
+opt-level = 2

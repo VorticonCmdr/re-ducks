@@ -6,7 +6,7 @@ like the DOS version tick for tick, and this is proven against the original prog
 **Source of truth:** `src/ducks.cpp`. It compiles to the original bytes, so what it says is what
 the game does, mistakes included.
 
-Status: approved 2026-12-26; phases 0 and 1 done, phase 2 next.
+Status: approved 2026-12-26; phases 0 to 2 done, phase 3 next.
 
 ## What the source tells us
 
@@ -36,6 +36,9 @@ Rust would stop there, so each needs a decision. Known so far:
   whatever is in memory. This happens in
   demos 0, 2 and 3, in the last ticks, when the level is already decided. Only in demo 2 is there still a leader;
   the original reads a 0 there, which gives the direction -5. The port reads 0 past the end.
+- `draw_text_block()` looks for the next space behind the end of a string when the last word does not fit. Any
+  byte 32 in memory ends the search, without an effect on the result. The port stops at the end of the string.
+- A page with more than 30 lines overwrites the stack. The port leaves out the lines behind the 30th.
 - `egg_files` is a null pointer. The port has a real list.
 
 ## Structure
@@ -44,10 +47,11 @@ Rust would stop there, so each needs a decision. Known so far:
       package.json, vite.config.ts, index.html
       src/                 TypeScript: canvas, clock, mouse and keys, sound, storage
       crates/
-        core/              the game. No dependencies, no browser, no clock of its own
+        core/              the game. No dependencies, no browser, no clock of its own; tests/ compares it with traces/
         wasm/              thin layer for the browser (wasm-bindgen)
-        trace/             (from phase 2) runs the core natively and writes traces for the comparison
-    tools/oracle.py        runs the original program and writes the same traces
+      traces/              what the original does
+    tools/oracle.py        runs the original program and writes the traces
+    tools/drawtest.py      calls single functions of the original
 
 **Core and page.** The core is one future that owns the whole game state. The page calls
 `frame(input)`, which runs it to the next wait. Then the page collects:
@@ -120,9 +124,13 @@ demo. Every demo's level ends within 4 ticks of its last recorded move. 15 diffe
 of a demo, taken from DOSBox, appear in the emulator pixel for pixel, fades included. The traces are in `web/traces`:
 the 6 demos in both screen sizes, and the titles.
 
-### 2. Data and pictures
+### 2. Data and pictures (done 2026-12-26)
 EGG reader, images, palette, fonts, text, sprites. A temporary page shows any block.
 **Done when** all 303 blocks are read exactly, equal to `tools/egg.py`, and the drawing functions pass comparison.
+**Result:** all 303 blocks equal. `tools/drawtest.py` calls the original's functions in the emulator with random
+arguments, and the port repeats the calls: 2,539 steps of drawing in both screen sizes, all 65 pictures and
+43 text pages in three widths each give the same checksums. Small deliberate mistakes in the port are noticed.
+Not compared yet, because they belong to later phases: the overview map of a level, the bouncing title, the boxes of the level choice.
 
 ### 3. One level
 `load_level`, movement, tools, contacts, sparks, `play_level`; mouse and keys in the browser.

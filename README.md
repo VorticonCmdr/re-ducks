@@ -63,8 +63,11 @@ A port to Rust and WebAssembly is under way in `web/`; [PORT.md](PORT.md) has th
 It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
 
     cd web && npm install
-    npm run dev                                 # so far a test picture
+    npm run dev                                 # so far a page that shows the contents of the data file
     npm test
 
     .venv/bin/python tools/oracle.py demo 3     # the original, in an emulator, step by step
     .venv/bin/python tools/oracle.py traces -check
+    .venv/bin/python tools/drawtest.py -check   # single functions of the original
+
+The Rust tests need the game's data file, `game/Eggs/Main.egg`.
