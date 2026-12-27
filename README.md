@@ -64,6 +64,7 @@ It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
 
     cd web && npm install
     npm run dev                                 # play; takes Main.egg from game/. /blocks.html shows its contents
+    npm run lan                                 # the same for other devices in the network; accept the certificate warning
     npm run build                               # static files in web/dist, without Main.egg: visitors choose their own
     npm test                                    # compares the port with what the original did
 
@@ -77,3 +78,27 @@ It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
 
 The tests need the game's data file, `game/Eggs/Main.egg`. The page has to come from a web server (`npm run preview`
 is one), not from a file on the disk. Settings and saved games of the DOS version can be brought in and taken out.
+
+### Playing
+
+- Left button: use the tool, choose in menus. Right button, held: the leading duck walks to the pointer. Middle
+  button, arrow keys left and right, 1 to 9: another tool. Q gives up a level, D is double speed, Esc pauses. It needs a mouse.
+- `npm run lan` serves `https://<address of this computer>:5443/`. HTTPS is needed because browsers allow this kind of sound
+  only there or on `localhost`. The certificate is made at the first start and stays in `build/lan/`; delete that
+  folder when the address has changed. Everyone in the network can load the page, `Main.egg` included.
+
+### Speed
+
+The port runs like the original on a very fast computer: 70 pictures a second in 320 x 200, 60 in 360 x 240. The game
+moves one step per picture, so a slower computer slowed down everything. The original executes about 1.6 million
+instructions for each picture of a level, which gives by calculation (not timed in DOSBox or on a real computer):
+
+| DOSBox cycles | Pictures per second, 320 x 200 |
+|---|---|
+| 25,000 | 14 |
+| 60,000 | 32 to 35 |
+| 100,000 | 35 |
+| 200,000 and more | 70 |
+
+If it feels too fast: OPTIONS, GAME SPEED, to the middle or slightly below. At 3 to 16 of 31 the port shows 35
+pictures a second.

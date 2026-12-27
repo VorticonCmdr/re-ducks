@@ -219,6 +219,7 @@ In headless Firefox 162 the same steps work: files, sound, keys, mouse, pause, r
 full screen could not be tested there, since a headless Firefox refuses both to any page ("not focused");
 the game went on without them, as intended.
 **Open:** Safari; mouse capture, Esc while the mouse is captured, and full screen in Firefox; and a person who plays it.
+**Played** on 2026-12-27 from `npm run lan`: works, but the animations may be a bit too fast (see README.md, Speed).
 
 ## Where the web version must differ
 
@@ -229,7 +230,7 @@ the game went on without them, as intended.
 | Settings and scores are written when the game is quit | Also at every menu, since web pages are often just closed |
 | `PickEggs` writes the list of data files to `EGGS.INI` | The start page has the list |
 | "Quit" returns to DOS | Shows the last pictures, then the start page |
-| Speed also depended on the computer | A fast computer is assumed; the speed setting works as before |
+| Speed also depended on the computer | A fast computer is assumed, so it can feel faster than it did then (see README.md, Speed); the speed setting works as before |
 
 Not included: touch control, better graphics, new levels, network high scores. They can come
 later, since the core knows nothing about the browser.

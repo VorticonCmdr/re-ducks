@@ -1,5 +1,6 @@
-import { spawn } from "node:child_process";
-import { createReadStream, existsSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { hostname, networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
@@ -47,9 +48,33 @@ function gameData(): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * For `npm run lan`: other devices get sound only over HTTPS, so this makes a certificate for this computer.
+ * No browser knows it, hence the warning at the first visit. Key and certificate stay in build/, outside the repository.
+ */
+function certificate(): { key: Buffer; cert: Buffer } {
+  const folder = fileURLToPath(new URL("../build/lan/", import.meta.url));
+  const [key, cert] = [`${folder}key.pem`, `${folder}cert.pem`];
+  if (!existsSync(key) || !existsSync(cert)) {
+    mkdirSync(folder, { recursive: true });
+    const addresses = Object.values(networkInterfaces()).flatMap((list) => list ?? []);
+    const names = ["DNS:localhost", `DNS:${hostname()}`, ...addresses.filter((a) => a.family === "IPv4").map((a) => `IP:${a.address}`)];
+    execFileSync("openssl", [
+      ..."req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=ducks".split(" "),
+      ...["-addext", `subjectAltName=${names.join(",")}`, "-addext", "extendedKeyUsage=serverAuth"],
+      ...["-keyout", key, "-out", cert],
+    ], { stdio: "pipe" });
+  }
+  return { key: readFileSync(key), cert: readFileSync(cert) };
+}
+
+export default defineConfig(({ mode }) => ({
   base: "./", // works in any folder of a server
   build: { target: "es2022" },
-  server: { watch: { ignored: ["**/target/**", "**/pkg/**"] } },
+  server: {
+    watch: { ignored: ["**/target/**", "**/pkg/**"] },
+    // No reloads there: they would end somebody's game
+    ...(mode === "lan" && { host: true, port: 5443, strictPort: true, hmr: false, https: certificate() }),
+  },
   plugins: [rust(), gameData()],
-});
+}));

@@ -6,6 +6,7 @@
   "scripts": {
     "wasm": "wasm-pack build crates/wasm --target web --release --out-dir ../../pkg --out-name ducks",
     "dev": "npm run wasm && vite",
+    "lan": "npm run wasm && vite --mode lan",
     "build": "npm run wasm && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "cargo test --workspace && tsc --noEmit && vitest run"
