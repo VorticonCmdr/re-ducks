@@ -6,7 +6,7 @@ selector `PickEggs`, so that Turbo C++ 3.0 produces the original bytes. See
 
 The game, the compiler and everything generated from them are not in the repository.
 
-**Play it in the browser: <https://vorticoncmdr.github.io/re-ducks/>.** The page has no game data: it asks for
+**Play it in the browser: <https://www.decompile.tools/re-ducks/>.** The page has no game data: it asks for
 `Main.egg` from the folder `Eggs` of your copy of Ducks, and the file stays in your browser. You need a mouse.
 
 ## Registration
