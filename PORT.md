@@ -6,7 +6,7 @@ like the DOS version tick for tick, and this is proven against the original prog
 **Source of truth:** `src/ducks.cpp`. It compiles to the original bytes, so what it says is what
 the game does, mistakes included.
 
-Status: approved 2026-12-26; all phases built and compared by 2026-12-27. Open: listening next to DOSBox, Firefox, Safari, and playing it.
+Status: approved 2026-12-26; all phases built and compared by 2026-12-27. Open: listening next to DOSBox, Safari, mouse capture and full screen in Firefox, and playing it.
 
 ## What the source tells us
 
@@ -171,7 +171,8 @@ through the door of a bonus level. `tools/explore.py` chooses the games and reco
 The search ran with overflow checks and found no crash.
 
 - Mistakes found this way: what ducks and explosions at the edge of the world find outside of it (see above).
-- One of the games is only compared up to picture 732, for the reason above.
+- One of the games (level 202) is only compared up to picture 732, for the reason above. Accepted as an
+  exception on 2026-12-27.
 - Counter-check: planted mistakes are noticed, now also the two that phase 3 missed (`fall > 50`: 6 runs differ,
   `depth > 28`: 8), and a world that is not solid outside (18).
 - Every function of the level code was reached. Not reached are only (`tools/explore.py missed`):
@@ -206,7 +207,7 @@ original's `sound.c` and `sb.c` mix 2,338 random commands in the emulator; `mixe
 blocks, sample for sample. In headless Chrome sound arrives at the output and stops with the pause.
 **Open:** nobody has listened to it next to DOSBox yet.
 
-### 7. For the web (done 2026-12-27, but for Firefox, Safari and a player)
+### 7. For the web (done 2026-12-27, but for Safari, the captured mouse in Firefox, and a player)
 Full screen, pause when the tab is hidden, import and export of files, choice of other EGG files (the
 job of `PickEggs`), error page, test in Chrome, Firefox and Safari.
 **Done when** the built page runs from a plain static server, and you have played it.
@@ -214,7 +215,10 @@ job of `PickEggs`), error page, test in Chrome, Firefox and Safari.
 **Result:** the built page asks for `Main.egg`, keeps it in the browser (IndexedDB), refuses other files, plays, stores settings and
 saved games (localStorage) and has them after a reload. Pause, full screen, leaving, quitting through the menu
 and the error page work. Tested in headless Chrome with real mouse and key events, served by `vite preview`.
-**Open:** Firefox and Safari, and a person who plays it.
+In headless Firefox 162 the same steps work: files, sound, keys, mouse, pause, reload, error page. Mouse capture and
+full screen could not be tested there, since a headless Firefox refuses both to any page ("not focused");
+the game went on without them, as intended.
+**Open:** Safari; mouse capture, Esc while the mouse is captured, and full screen in Firefox; and a person who plays it.
 
 ## Where the web version must differ
 
@@ -235,3 +239,4 @@ later, since the core knows nothing about the browser.
 1. **Game data.** The public page is published without `Main.egg` and asks visitors for the file.
    `npm run dev` takes it from `game/`.
 2. **Original mistakes stay.** Only accesses outside the game's own memory are repaired.
+3. **Level 202** (2026-12-27): the one game that depends on leftover memory stays a documented exception.
