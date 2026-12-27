@@ -6,6 +6,9 @@ selector `PickEggs`, so that Turbo C++ 3.0 produces the original bytes. See
 
 The game, the compiler and everything generated from them are not in the repository.
 
+**Play it in the browser: <https://vorticoncmdr.github.io/re-ducks/>.** The page has no game data: it asks for
+`Main.egg` from the folder `Eggs` of your copy of Ducks, and the file stays in your browser. You need a mouse.
+
 ## Registration
 
 Hungry Software stopped selling Ducks and published a registration code for everyone:
@@ -78,6 +81,12 @@ It needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack` and Node.
 
 The tests need the game's data file, `game/Eggs/Main.egg`. The page has to come from a web server (`npm run preview`
 is one), not from a file on the disk. Settings and saved games of the DOS version can be brought in and taken out.
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` runs the page's tests, builds it and publishes `web/dist` at every push to `main` that changes `web/`.
+It stops if an EGG file is in the result. The comparison with the original does not run there, because it
+needs `Main.egg`: run `npm test` before a push.
 
 ### Playing
 
